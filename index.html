@@ -505,10 +505,34 @@ nav.tabs .badge.warn { background: var(--warning); color: #0b0b0b; }
 'use strict';
 
 // ───────── 게임 목록 ─────────
-// 게임을 추가하려면 한 줄을 더한다. 그 게임의 Supabase에 games/<id>/sql 과 같은 집계 함수
+// 게임을 추가하려면 항목을 하나 더한다. 그 게임의 Supabase에 games/<id>/sql 과 같은 집계 함수
 // (ops_is_admin · ops_live · ops_overview · ops_risk)를 만들어야 한다. key 는 앱에 들어 있는 공개(Publishable) 키.
+// 게임마다 다른 값:
+//   currencies  재화 목록 (경제 탭 순서 그대로, 첫 번째가 기본 선택). common: true 가 아닌 재화는 「중요」 표시.
+//   sources     재화 출처 id → 표시 이름
+//   riskRules   리스크 판정 규칙을 돌려주는 함수 (아래 「리스크 규칙」 참고)
 const GAMES = [
-  { id: 'neon-station', name: 'NEON STATION', url: 'https://vxgyjggsohszblrlippa.supabase.co', key: 'sb_publishable_z6a973QhG5RolJl2Xc_u5w__2mLuPFP' },
+  {
+    id: 'neon-station', name: 'NEON STATION', url: 'https://vxgyjggsohszblrlippa.supabase.co', key: 'sb_publishable_z6a973QhG5RolJl2Xc_u5w__2mLuPFP',
+    currencies: [
+      { id: 'coins', name: '코인', common: true },
+      { id: 'credits', name: '크레딧' },
+      { id: 'fame', name: '명성', common: true },
+      { id: 'chrome', name: '크롬', common: true },
+      { id: 'food', name: '식량', common: true },
+      { id: 'chips', name: '칩' },
+      { id: 'blueprintShards', name: '설계도 조각' },
+      { id: 'transcendCores', name: '초월 코어' },
+    ],
+    sources: {
+      hunt: '사냥', trade: '무기상 거래', sellItems: '아이템 판매', buyProduct: '상점 구매', offline: '오프라인 보상',
+      ad_bonus: '광고 보너스', playtime: '접속 시간 보상', online_bonus: '온라인 보너스', iap: '결제', coupon: '쿠폰',
+      restore: '백업 복원', server_correction: '서버 보정', pvp_reward: 'PVP 보상', matrix: '메트릭스', matrix_week: '메트릭스 주간 보상',
+      line_team: '팀 임무', line_train: '진압열차', line_shop: '토큰 상점', claimUpdateGift: '업데이트 선물', claimFreeBox: '무료 상자',
+      startTranscend: '초월', shop_refund: '상점 환불', other: '기타',
+    },
+    riskRules: neonStationRiskRules,
+  },
 ];
 const GAME = pickGame();
 function pickGame() {
@@ -521,24 +545,10 @@ const LS = (k) => `ops-${GAME.id}-${k}`;
 const OVERVIEW_EVERY_MS = 5 * 60 * 1000;
 const ONLINE_HISTORY_MS = 2 * 60 * 60 * 1000;
 
-const CURRENCIES = [
-  { id: 'coins', name: '코인' },
-  { id: 'credits', name: '크레딧' },
-  { id: 'fame', name: '명성' },
-  { id: 'chrome', name: '크롬' },
-  { id: 'food', name: '식량' },
-  { id: 'chips', name: '칩' },
-  { id: 'blueprintShards', name: '설계도 조각' },
-  { id: 'transcendCores', name: '초월 코어' },
-];
+const CURRENCIES = GAME.currencies;
 const CUR_NAME = Object.fromEntries(CURRENCIES.map((c) => [c.id, c.name]));
-const SOURCE_NAME = {
-  hunt: '사냥', trade: '무기상 거래', sellItems: '아이템 판매', buyProduct: '상점 구매', offline: '오프라인 보상',
-  ad_bonus: '광고 보너스', playtime: '접속 시간 보상', online_bonus: '온라인 보너스', iap: '결제', coupon: '쿠폰',
-  restore: '백업 복원', server_correction: '서버 보정', pvp_reward: 'PVP 보상', matrix: '메트릭스', matrix_week: '메트릭스 주간 보상',
-  line_team: '팀 임무', line_train: '진압열차', line_shop: '토큰 상점', claimUpdateGift: '업데이트 선물', claimFreeBox: '무료 상자',
-  startTranscend: '초월', shop_refund: '상점 환불', other: '기타',
-};
+const COMMON_CUR = new Set(CURRENCIES.filter((c) => c.common).map((c) => c.id));
+const SOURCE_NAME = GAME.sources;
 const FLAG_NAME = {
   mismatch: '잔액 불일치', credit_cap: '무료 크레딧 한도 초과', iap_unverified: '확인 안 된 결제', coupon_unverified: '확인 안 된 쿠폰',
   rate: '획득 속도 초과', negative: '음수 잔액', rebase: '기준 재설정', restore: '백업 복원',
@@ -555,7 +565,7 @@ let overview = null;
 let liveTimer = null;
 let overviewTimer = null;
 let lastLiveAt = 0;
-let currentCur = 'coins';
+let currentCur = CURRENCIES[0].id;
 let liveBusy = false;
 let overviewBusy = false;
 const charts = {};
@@ -1238,8 +1248,11 @@ function demoOverview(d) {
     top_payers: ['네온캣', 'ByteRunner', '크롬하트', '야간열차', '슬럼킹'].map((nk, i) => ({ user_id: '0000000' + i, nickname: nk, count: 14 - i * 2, krw: 190000 - i * 28000, last_at: new Date(Date.now() - i * 7200000).toISOString() })),
   };
   const cur = CURRENCIES.map((c) => c.id);
+  // NEON STATION 기준 가짜 값. 다른 게임 재화는 기본값으로 채운다.
   const scale = { coins: 4e9, credits: 9e5, fame: 3e7, chrome: 8e6, food: 6e6, chips: 4e5, blueprintShards: 9e4, transcendCores: 3e4 };
-  const sources = { coins: ['hunt', 'offline', 'sellItems', 'trade', 'ad_bonus'], credits: ['iap', 'coupon', 'playtime', 'buyProduct', 'line_shop'], fame: ['trade', 'hunt'], chrome: ['hunt', 'sellItems'], food: ['hunt', 'offline'], chips: ['hunt', 'trade'], blueprintShards: ['sellItems', 'trade'], transcendCores: ['sellItems', 'startTranscend'] };
+  const srcOf = { coins: ['hunt', 'offline', 'sellItems', 'trade', 'ad_bonus'], credits: ['iap', 'coupon', 'playtime', 'buyProduct', 'line_shop'], fame: ['trade', 'hunt'], chrome: ['hunt', 'sellItems'], food: ['hunt', 'offline'], chips: ['hunt', 'trade'], blueprintShards: ['sellItems', 'trade'], transcendCores: ['sellItems', 'startTranscend'] };
+  cur.forEach((c) => { scale[c] ??= 1e6; });
+  const sources = Object.fromEntries(cur.map((c) => [c, srcOf[c] || Object.keys(SOURCE_NAME).slice(0, 2)]));
   const economy = {
     wallets: Object.fromEntries(cur.map((c) => [c, { users: 5120, holders: 4800, sum: scale[c] * 2, avg: scale[c] / 2500, p50: scale[c] / 6000, p90: scale[c] / 900, max: scale[c] / 40 }])),
     credit_sources: { iap: 1430000, coupon: 380000, balance: 2100000, violations: 64 },
@@ -1285,172 +1298,177 @@ const fgb = (v) => (v == null ? '–' : (v / 1024 ** 3).toFixed(2) + ' GB');
 const fcnt = (v) => (v == null ? '–' : n(v) + '건');
 const fppl = (v) => (v == null ? '–' : n(v) + '명');
 
-const RISK_RULES = [
-  // 트래픽
-  { cat: 'traffic', id: 'online_drop', label: '접속 급감', sub: '최근 15분 활동 유저 · 어제 같은 시각 대비',
-    get: (m) => (m.active_15m_yday >= 20 ? m.active_15m / m.active_15m_yday - 1 : null), fmt: fchg, dir: 'down', warn: -0.25, crit: -0.5,
-    note: (m) => `지금 ${n(m.active_15m)}명 · 어제 ${n(m.active_15m_yday)}명`,
-    fix: '<b>서버 장애나 앱 크래시</b>가 먼저 의심됩니다. ① Supabase › Edge Functions › wallet-sync 로그에서 오류율 확인 ② PostHog · Sentry에서 크래시 급증 확인 ③ 스토어에서 앱이 내려가거나 업데이트가 막혔는지 확인. 어제가 이벤트·광고 날이었으면 정상일 수 있습니다.' },
-  { cat: 'traffic', id: 'online_spike', label: '접속 급증', sub: '최근 15분 · 지난주 같은 시각 대비',
-    get: (m) => (m.active_15m_lastweek >= 20 ? m.active_15m / m.active_15m_lastweek : null), fmt: fmul, dir: 'up', warn: 2, crit: 4,
-    note: (m) => `지금 ${n(m.active_15m)}명 · 지난주 ${n(m.active_15m_lastweek)}명`,
-    fix: '유입 이벤트가 없었다면 <b>매크로 · 봇</b>을 의심합니다. DB 연결 사용률과 Edge Function 호출량(Supabase › Reports)을 같이 보고, 부하가 크면 Compute 크기를 올리세요.' },
-  { cat: 'traffic', id: 'dau_trend', label: 'DAU 추세', sub: '최근 7일 평균 · 그 전 7일 대비',
-    get: (m) => (m.dau7_prev_avg >= 30 ? m.dau7_avg / m.dau7_prev_avg - 1 : null), fmt: fchg, dir: 'down', warn: -0.15, crit: -0.3,
-    note: (m) => `${n(m.dau7_avg)} ← ${n(m.dau7_prev_avg)}`,
-    fix: '최근 업데이트 · 밸런스 변경 · 이벤트 종료 시점과 겹치는지 확인하세요. 유저 탭의 D1·D7 리텐션과 레벨 분포에서 어느 구간에서 빠지는지 봅니다.' },
-  { cat: 'traffic', id: 'signup_spike', label: '가입 급증', sub: '최근 1시간 · 7일 시간당 평균 대비',
-    get: (m) => (m.signups_hourly_avg7 >= 1 || m.signups_1h >= 20 ? m.signups_1h / Math.max(m.signups_hourly_avg7, 1) : null), fmt: fmul, dir: 'up', warn: 3, crit: 6,
-    note: (m) => `1시간 ${n(m.signups_1h)}명 (게스트 ${n(m.signups_1h_anon)}) · 평균 ${fx(1)(m.signups_hourly_avg7)}명`,
-    fix: '광고 · 추천 유입이 아니라면 <b>쿠폰 · 신규 보상 파밍용 계정 생성</b>일 수 있습니다. 같은 시간대 쿠폰 사용량과 획득 이상치 목록을 확인하세요. Supabase › Authentication › Rate Limits에서 익명 가입 제한을 낮출 수 있습니다.' },
-  { cat: 'traffic', id: 'd1', label: 'D1 리텐션', sub: '최근 7일 가입 코호트',
-    get: (m) => (m.d1_cohort >= 30 ? m.d1_returned / m.d1_cohort : null), fmt: fpct(1), dir: 'down', warn: 0.3, crit: 0.2,
-    note: (m) => `${n(m.d1_returned)} / ${n(m.d1_cohort)}명`,
-    fix: '첫날 경험(튜토리얼 · 초반 성장 속도 · 첫 보상)을 점검하세요. 레벨 분포에서 1~10 구간에 몰려 있으면 초반 난이도 문제입니다.' },
+// ───────── 리스크 규칙 ─────────
+// 게임마다 GAMES 항목의 riskRules 에 이런 함수를 하나씩 둔다. 지표 이름(m.*)은 그 게임 ops_risk() 의 반환값.
+function neonStationRiskRules() {
+  return [
+    // 트래픽
+    { cat: 'traffic', id: 'online_drop', label: '접속 급감', sub: '최근 15분 활동 유저 · 어제 같은 시각 대비',
+      get: (m) => (m.active_15m_yday >= 20 ? m.active_15m / m.active_15m_yday - 1 : null), fmt: fchg, dir: 'down', warn: -0.25, crit: -0.5,
+      note: (m) => `지금 ${n(m.active_15m)}명 · 어제 ${n(m.active_15m_yday)}명`,
+      fix: '<b>서버 장애나 앱 크래시</b>가 먼저 의심됩니다. ① Supabase › Edge Functions › wallet-sync 로그에서 오류율 확인 ② PostHog · Sentry에서 크래시 급증 확인 ③ 스토어에서 앱이 내려가거나 업데이트가 막혔는지 확인. 어제가 이벤트·광고 날이었으면 정상일 수 있습니다.' },
+    { cat: 'traffic', id: 'online_spike', label: '접속 급증', sub: '최근 15분 · 지난주 같은 시각 대비',
+      get: (m) => (m.active_15m_lastweek >= 20 ? m.active_15m / m.active_15m_lastweek : null), fmt: fmul, dir: 'up', warn: 2, crit: 4,
+      note: (m) => `지금 ${n(m.active_15m)}명 · 지난주 ${n(m.active_15m_lastweek)}명`,
+      fix: '유입 이벤트가 없었다면 <b>매크로 · 봇</b>을 의심합니다. DB 연결 사용률과 Edge Function 호출량(Supabase › Reports)을 같이 보고, 부하가 크면 Compute 크기를 올리세요.' },
+    { cat: 'traffic', id: 'dau_trend', label: 'DAU 추세', sub: '최근 7일 평균 · 그 전 7일 대비',
+      get: (m) => (m.dau7_prev_avg >= 30 ? m.dau7_avg / m.dau7_prev_avg - 1 : null), fmt: fchg, dir: 'down', warn: -0.15, crit: -0.3,
+      note: (m) => `${n(m.dau7_avg)} ← ${n(m.dau7_prev_avg)}`,
+      fix: '최근 업데이트 · 밸런스 변경 · 이벤트 종료 시점과 겹치는지 확인하세요. 유저 탭의 D1·D7 리텐션과 레벨 분포에서 어느 구간에서 빠지는지 봅니다.' },
+    { cat: 'traffic', id: 'signup_spike', label: '가입 급증', sub: '최근 1시간 · 7일 시간당 평균 대비',
+      get: (m) => (m.signups_hourly_avg7 >= 1 || m.signups_1h >= 20 ? m.signups_1h / Math.max(m.signups_hourly_avg7, 1) : null), fmt: fmul, dir: 'up', warn: 3, crit: 6,
+      note: (m) => `1시간 ${n(m.signups_1h)}명 (게스트 ${n(m.signups_1h_anon)}) · 평균 ${fx(1)(m.signups_hourly_avg7)}명`,
+      fix: '광고 · 추천 유입이 아니라면 <b>쿠폰 · 신규 보상 파밍용 계정 생성</b>일 수 있습니다. 같은 시간대 쿠폰 사용량과 획득 이상치 목록을 확인하세요. Supabase › Authentication › Rate Limits에서 익명 가입 제한을 낮출 수 있습니다.' },
+    { cat: 'traffic', id: 'd1', label: 'D1 리텐션', sub: '최근 7일 가입 코호트',
+      get: (m) => (m.d1_cohort >= 30 ? m.d1_returned / m.d1_cohort : null), fmt: fpct(1), dir: 'down', warn: 0.3, crit: 0.2,
+      note: (m) => `${n(m.d1_returned)} / ${n(m.d1_cohort)}명`,
+      fix: '첫날 경험(튜토리얼 · 초반 성장 속도 · 첫 보상)을 점검하세요. 레벨 분포에서 1~10 구간에 몰려 있으면 초반 난이도 문제입니다.' },
 
-  // 게임 시스템
-  { cat: 'system', id: 'db_conn', label: 'DB 연결 사용률', sub: '현재 연결 / 최대 연결',
-    get: (m) => ratio(m.db_connections, m.db_max_connections), fmt: fpct(), dir: 'up', warn: 0.7, crit: 0.85,
-    note: (m) => `${n(m.db_connections)} / ${n(m.db_max_connections)}`,
-    fix: '연결이 꽉 차면 Edge Function이 실패합니다. Supabase › Database › Roles · Connection Pooling 확인, Compute 업그레이드 검토. 오래 걸리는 쿼리가 같이 늘었는지 봅니다.' },
-  { cat: 'system', id: 'long_q', label: '30초 넘게 실행 중인 쿼리', get: (m) => m.db_long_queries, fmt: fcnt, dir: 'up', warn: 1, crit: 3,
-    fix: 'SQL Editor에서 <code>select pid, now()-query_start, query from pg_stat_activity where state=\'active\' order by 2 desc;</code> 로 확인하고 필요하면 <code>select pg_cancel_backend(pid);</code>' },
-  { cat: 'system', id: 'idle_tx', label: '멈춘 트랜잭션', sub: '5분 넘게 idle in transaction', get: (m) => m.db_idle_in_tx, fmt: fcnt, dir: 'up', warn: 1, crit: 3,
-    fix: '잠금을 잡고 있어 다른 쓰기를 막을 수 있습니다. <code>pg_stat_activity</code>에서 찾아 <code>pg_terminate_backend(pid)</code>로 끊으세요.' },
-  { cat: 'system', id: 'db_size', label: 'DB 용량', get: (m) => m.db_size_bytes, fmt: fgb, dir: 'up', warn: 6 * 1024 ** 3, crit: 7.5 * 1024 ** 3,
-    fix: '아래 「용량 큰 테이블」을 보세요. currency_ledger는 90일 보관(매일 정리)이라 그보다 길게 남아 있으면 정리 작업이 실패한 것입니다. 기준(6GB/7.5GB)은 요금제 디스크 크기에 맞춰 <code>RISK_RULES</code>에서 고치세요.' },
-  { cat: 'system', id: 'backup_stale', label: '서버 백업 지연', sub: '접속 중인데 백업이 40분 넘게 없는 유저',
-    get: (m) => (m.backup_active >= 10 ? m.backup_stale / m.backup_active : null), fmt: fpct(), dir: 'up', warn: 0.1, crit: 0.3,
-    note: (m) => `${n(m.backup_stale)} / ${n(m.backup_active)}명`,
-    fix: '앱은 10분마다 save-sync로 백업합니다. Edge Functions › save-sync 로그에서 오류(용량 2MB 초과 · 시간 초과)를 확인하세요. 백업이 안 되면 기기 변경 · 재설치 때 진행이 사라집니다.' },
-  { cat: 'system', id: 'old_version', label: '오래된 버전 사용자', sub: '최근 7일 접속 · 최신보다 5단계 이상 낮은 버전',
-    get: (m) => (m.version_users >= 20 && m.version_behind5 != null ? m.version_behind5 / m.version_users : null), fmt: fpct(), dir: 'up', warn: 0.05, crit: 0.2,
-    note: (m) => `최신 ${esc(m.latest_version || '–')} · 5단계 이상 ${n(m.version_behind5)}명 (구버전 전체 ${n(m.version_old)}명) · 가장 낮은 ${esc(m.version_oldest || '–')} · 강제 업데이트 A ${esc(m.min_version_android || '–')} / i ${esc(m.min_version_ios || '–')}`,
-    fix: '최신보다 1~4단계 낮은 버전은 업데이트 대기 중인 정상 범위라 경보하지 않습니다. 5단계 이상 뒤처진 유저가 늘면 서버 규칙(재화 검증 · PVP 판정 등)과 어긋나 오류 · 오탐이 생깁니다. <code>app_config</code>의 <code>min_version_android</code> · <code>min_version_ios</code>를 올려 강제 업데이트하세요.' },
+    // 게임 시스템
+    { cat: 'system', id: 'db_conn', label: 'DB 연결 사용률', sub: '현재 연결 / 최대 연결',
+      get: (m) => ratio(m.db_connections, m.db_max_connections), fmt: fpct(), dir: 'up', warn: 0.7, crit: 0.85,
+      note: (m) => `${n(m.db_connections)} / ${n(m.db_max_connections)}`,
+      fix: '연결이 꽉 차면 Edge Function이 실패합니다. Supabase › Database › Roles · Connection Pooling 확인, Compute 업그레이드 검토. 오래 걸리는 쿼리가 같이 늘었는지 봅니다.' },
+    { cat: 'system', id: 'long_q', label: '30초 넘게 실행 중인 쿼리', get: (m) => m.db_long_queries, fmt: fcnt, dir: 'up', warn: 1, crit: 3,
+      fix: 'SQL Editor에서 <code>select pid, now()-query_start, query from pg_stat_activity where state=\'active\' order by 2 desc;</code> 로 확인하고 필요하면 <code>select pg_cancel_backend(pid);</code>' },
+    { cat: 'system', id: 'idle_tx', label: '멈춘 트랜잭션', sub: '5분 넘게 idle in transaction', get: (m) => m.db_idle_in_tx, fmt: fcnt, dir: 'up', warn: 1, crit: 3,
+      fix: '잠금을 잡고 있어 다른 쓰기를 막을 수 있습니다. <code>pg_stat_activity</code>에서 찾아 <code>pg_terminate_backend(pid)</code>로 끊으세요.' },
+    { cat: 'system', id: 'db_size', label: 'DB 용량', get: (m) => m.db_size_bytes, fmt: fgb, dir: 'up', warn: 6 * 1024 ** 3, crit: 7.5 * 1024 ** 3,
+      fix: '아래 「용량 큰 테이블」을 보세요. currency_ledger는 90일 보관(매일 정리)이라 그보다 길게 남아 있으면 정리 작업이 실패한 것입니다. 기준(6GB/7.5GB)은 요금제 디스크 크기에 맞춰 <code>neonStationRiskRules</code>에서 고치세요.' },
+    { cat: 'system', id: 'backup_stale', label: '서버 백업 지연', sub: '접속 중인데 백업이 40분 넘게 없는 유저',
+      get: (m) => (m.backup_active >= 10 ? m.backup_stale / m.backup_active : null), fmt: fpct(), dir: 'up', warn: 0.1, crit: 0.3,
+      note: (m) => `${n(m.backup_stale)} / ${n(m.backup_active)}명`,
+      fix: '앱은 10분마다 save-sync로 백업합니다. Edge Functions › save-sync 로그에서 오류(용량 2MB 초과 · 시간 초과)를 확인하세요. 백업이 안 되면 기기 변경 · 재설치 때 진행이 사라집니다.' },
+    { cat: 'system', id: 'old_version', label: '오래된 버전 사용자', sub: '최근 7일 접속 · 최신보다 5단계 이상 낮은 버전',
+      get: (m) => (m.version_users >= 20 && m.version_behind5 != null ? m.version_behind5 / m.version_users : null), fmt: fpct(), dir: 'up', warn: 0.05, crit: 0.2,
+      note: (m) => `최신 ${esc(m.latest_version || '–')} · 5단계 이상 ${n(m.version_behind5)}명 (구버전 전체 ${n(m.version_old)}명) · 가장 낮은 ${esc(m.version_oldest || '–')} · 강제 업데이트 A ${esc(m.min_version_android || '–')} / i ${esc(m.min_version_ios || '–')}`,
+      fix: '최신보다 1~4단계 낮은 버전은 업데이트 대기 중인 정상 범위라 경보하지 않습니다. 5단계 이상 뒤처진 유저가 늘면 서버 규칙(재화 검증 · PVP 판정 등)과 어긋나 오류 · 오탐이 생깁니다. <code>app_config</code>의 <code>min_version_android</code> · <code>min_version_ios</code>를 올려 강제 업데이트하세요.' },
 
-  // 경제 · 결제
-  { cat: 'economy', id: 'flag_spike', label: '지갑 경고 급증', sub: '최근 1시간 · 7일 시간당 평균 대비',
-    get: (m) => m.flags_1h, fmt: fcnt, level: (v, m) => (v >= Math.max(20, m.flags_hourly_avg7 * 8) ? 'crit' : v >= Math.max(5, m.flags_hourly_avg7 * 3) ? 'warn' : 'ok'),
-    thr: (m) => `주의 ≥ ${n(Math.max(5, m.flags_hourly_avg7 * 3))} · 위험 ≥ ${n(Math.max(20, m.flags_hourly_avg7 * 8))}`,
-    note: (m) => `24시간 ${n(m.flags_24h)}건 · ${n(m.flag_users_24h)}명`,
-    fix: '경제 탭의 「지갑 검증 경고」에서 사유를 보세요. 한 사유만 튀면 <b>방금 배포한 버전의 버그</b>(정상 플레이가 걸림)일 가능성이 큽니다. 특정 유저에 몰리면 세이브 수정 의심입니다.' },
-  { cat: 'economy', id: 'iap_unverified', label: '확인 안 된 결제 주장', sub: '24시간 · 영수증 없이 결제 크레딧을 주장', get: (m) => m.flags_iap_unverified_24h, fmt: fcnt, dir: 'up', warn: 1, crit: 5,
-    fix: '결제 위조 · 영수증 재사용 시도이거나, iap-verify 실패로 앱만 지급한 경우입니다. iap-verify 로그와 해당 유저의 iap_purchases를 대조하세요.' },
-  { cat: 'economy', id: 'coupon_unverified', label: '확인 안 된 쿠폰 보상', sub: '24시간', get: (m) => m.flags_coupon_unverified_24h, fmt: fcnt, dir: 'up', warn: 1, crit: 5,
-    fix: 'redeem-coupon 기록 없이 쿠폰 크레딧이 들어온 경우입니다. 쿠폰 지급 로직 버그 또는 세이브 수정입니다.' },
-  { cat: 'economy', id: 'credit_cap', label: '무료 크레딧 한도 초과', sub: '24시간 · credit_cap', get: (m) => m.flags_credit_cap_24h, fmt: fcnt, dir: 'up', warn: 10, crit: 50,
-    fix: '하루 500 · 최대 3,000 한도를 넘는 무료 크레딧. 새 크레딧 보상(이벤트 · 업데이트 선물)을 넣었는데 한도 계산에 안 넣었는지 먼저 확인하세요 (<code>wallet.ts</code> 의 출처 목록).' },
-  { cat: 'economy', id: 'mismatch', label: '잔액 불일치 · 음수 (최신 버전)', sub: '24시간 · 최신 버전 유저만',
-    get: (m) => (m.mismatch_latest_24h == null ? m.flags_mismatch_24h + m.flags_negative_24h : m.mismatch_latest_24h), fmt: fcnt, dir: 'up', warn: 5, crit: 20,
-    note: (m) => (m.mismatch_latest_24h == null ? '' : `${n(m.mismatch_latest_users_24h)}명 · 크레딧·칩 등 ${n(m.mismatch_latest_key_24h)}건 · 구버전 ${n(m.mismatch_old_24h)}건 제외`),
-    fix: '구버전(1.1.9 · 1.2.0)의 불일치는 앱을 켤 때 오프라인 정산이 기록보다 먼저 일어나던 문제로, 1.2.1에서 고쳤습니다. 그래서 <b>최신 버전에서 나온 것만</b> 셉니다 (아래 「잔액 불일치 버전별」 표). 최신 버전에서 늘면 새로 추가한 재화 사용처가 <code>withCurrencySource</code>로 기록되지 않았거나 동기화 중 이중 반영된 경우입니다. 크레딧·칩 같은 중요 재화에서 나오면 세이브 수정을 의심하세요. 구버전 건수가 많으면 <code>app_config</code>의 최소 버전을 올려 업데이트를 강제하세요 (iOS 심사가 늦으면 Android 키만 먼저).' },
-  { cat: 'economy', id: 'violators', label: '상습 위반 계정', sub: '누적 위반 20회 이상', get: (m) => m.violators_20, fmt: fppl, dir: 'up', warn: 1, crit: 10,
-    note: (m) => `5회 이상 ${n(m.violators_5)}명`,
-    fix: '경제 탭 「경고가 많은 유저」에서 확인 후, 재화 회수 · 랭킹 제외 등 조치를 정하세요. 정상 유저가 반복해서 걸리면 규칙 기준을 조정해야 합니다.' },
-  { cat: 'economy', id: 'free_credit', label: '유저당 무료 크레딧 획득', sub: '24시간 · 결제·쿠폰 제외',
-    get: (m) => ratio(m.credits_free_24h, m.eco_users_24h), fmt: (v) => (v == null ? '–' : n(v)), dir: 'up', warn: 300, crit: 500,
-    note: (m) => `합계 ${nc(m.credits_free_24h)} · 소모 ${nc(m.credits_spent_24h)}`,
-    fix: '크레딧은 유료 재화라 무료 공급이 늘면 매출이 줄어듭니다. 경제 탭에서 크레딧 출처를 보고 어떤 보상이 커졌는지 확인하세요.' },
-  { cat: 'economy', id: 'coin_infl', label: '코인 인플레이션', sub: '유저당 24시간 순획득 · 7일 평균 대비',
-    get: (m) => { const a = ratio(coinNet24(m), m.eco_users_24h); const b = ratio(coinNet7(m), m.eco_users_daily_avg7); return a != null && b ? a / b : null; },
-    fmt: fmul, dir: 'up', warn: 1.5, crit: 2.5,
-    fix: '보상 배율 이벤트 · 밸런스 패치가 없었다면 사냥 · 오프라인 보상 계산 오류를 의심합니다. 출처별 표에서 급증한 출처를 찾으세요.' },
-  { cat: 'economy', id: 'coin_sink', label: '코인 소모율', sub: '24시간 소모 / 획득 · 판매 환급 상계',
-    get: (m) => { const e = coinNet24(m); const o = Math.min(m.coins_sell_24h || 0, m.coins_trade_24h || 0); return e > 0 ? (m.coins_spent_24h - o) / e : null; }, fmt: fpct(), dir: 'down', warn: 0.5, crit: 0.25,
-    fix: '쓸 곳이 없어 코인이 쌓이는 상태입니다. 무기상 거래 비용 · 강화 비용 등 소모처를 점검하세요.' },
-  { cat: 'economy', id: 'outlier', label: '코인 획득 이상치', sub: '24시간 순획득 · 그 유저 무기상 레벨의 거래 몇 회분',
-    get: (m) => (m.outlier_known >= 5 ? m.outlier_max_trades : null), fmt: (v) => (v == null ? '–' : nc(v) + '회분'), dir: 'up', warn: 3000, crit: 10000,
-    note: (m) => (m.outlier_unknown ? `무기상 레벨 미확인 ${n(m.outlier_unknown)}명 (24시간 접속)` : ''),
-    fix: '순획득 = 코인 획득 − 판매 환급 중 거래에 쓴 만큼 (지갑 검사와 같은 규칙). 평소 플레이는 하루 수백 회분 안쪽입니다. 아래 「코인 획득 이상치」 표에서 <b>오프라인·광고 비중</b>이 크면 정상 정산이고, <b>other</b>나 처음 보는 출처가 크면 그 계정 기록을 따로 보세요. 세이브를 고친 계정은 이 표보다 「잔액 불일치」에 먼저 걸립니다.' },
-  { cat: 'economy', id: 'sell_excess', label: '거래 없는 판매 환급', sub: '24시간 · 판매 − 거래 비용 · 거래 몇 회분',
-    get: (m) => (m.outlier_known >= 5 ? m.outlier_max_sell_excess : null), fmt: (v) => (v == null ? '–' : nc(v) + '회분'), dir: 'up', warn: 500, crit: 2000,
-    fix: '거래 없이 판매만 크게 들어온 경우입니다. 쌓아 둔 장비를 한꺼번에 판 것일 수 있고(서버는 동기화마다 200회분까지 허용), 그보다 크면 장비 복제 · 판매가 조작을 의심합니다.' },
-  { cat: 'economy', id: 'iap_gap', label: '결제 공백', sub: '마지막 실결제 이후 · 평소 간격 대비',
-    get: (m) => (m.iap_hourly_avg7 >= 0.5 && m.iap_hours_since_last != null ? m.iap_hours_since_last : null), fmt: fh,
-    level: (v, m) => (v >= Math.max(4, 8 / m.iap_hourly_avg7) ? 'crit' : v >= Math.max(2, 4 / m.iap_hourly_avg7) ? 'warn' : 'ok'),
-    thr: (m) => (m.iap_hourly_avg7 >= 0.5 ? `주의 ≥ ${fh(Math.max(2, 4 / m.iap_hourly_avg7))} · 위험 ≥ ${fh(Math.max(4, 8 / m.iap_hourly_avg7))}` : '시간당 0.5건 미만이면 판단 안 함'),
-    note: (m) => `평소 시간당 ${fx(1)(m.iap_hourly_avg7)}건`,
-    fix: '<b>결제 장애</b>일 수 있습니다. 직접 결제를 시도해 보고, iap-verify 로그 · Google Play Console / App Store Connect 상태를 확인하세요.' },
-  { cat: 'economy', id: 'refund', label: '환불률', sub: '30일 실결제',
-    get: (m) => (m.iap_30d >= 20 ? m.iap_refunds_30d / m.iap_30d : null), fmt: fpct(1), dir: 'up', warn: 0.05, crit: 0.1,
-    note: (m) => `${n(m.iap_refunds_30d)} / ${n(m.iap_30d)}건`,
-    fix: '환불 사유(스토어 콘솔)를 보고, 결제 후 지급 누락 문의가 원인이면 지급 로직을 점검하세요. 환불 악용(받고 환불)은 iap-refunds 회수가 적용되는지 확인합니다.' },
-  { cat: 'economy', id: 'burst_pay', label: '단시간 반복 결제', sub: '1시간에 5건 이상 결제한 유저', get: (m) => m.burst_payers, fmt: fppl, dir: 'up', warn: 1, crit: 3,
-    fix: '아래 표에서 확인하세요. 결제 버튼 중복 처리 · 소모 처리 실패로 반복 결제됐을 수 있고, 도용 카드일 수도 있습니다.' },
+    // 경제 · 결제
+    { cat: 'economy', id: 'flag_spike', label: '지갑 경고 급증', sub: '최근 1시간 · 7일 시간당 평균 대비',
+      get: (m) => m.flags_1h, fmt: fcnt, level: (v, m) => (v >= Math.max(20, m.flags_hourly_avg7 * 8) ? 'crit' : v >= Math.max(5, m.flags_hourly_avg7 * 3) ? 'warn' : 'ok'),
+      thr: (m) => `주의 ≥ ${n(Math.max(5, m.flags_hourly_avg7 * 3))} · 위험 ≥ ${n(Math.max(20, m.flags_hourly_avg7 * 8))}`,
+      note: (m) => `24시간 ${n(m.flags_24h)}건 · ${n(m.flag_users_24h)}명`,
+      fix: '경제 탭의 「지갑 검증 경고」에서 사유를 보세요. 한 사유만 튀면 <b>방금 배포한 버전의 버그</b>(정상 플레이가 걸림)일 가능성이 큽니다. 특정 유저에 몰리면 세이브 수정 의심입니다.' },
+    { cat: 'economy', id: 'iap_unverified', label: '확인 안 된 결제 주장', sub: '24시간 · 영수증 없이 결제 크레딧을 주장', get: (m) => m.flags_iap_unverified_24h, fmt: fcnt, dir: 'up', warn: 1, crit: 5,
+      fix: '결제 위조 · 영수증 재사용 시도이거나, iap-verify 실패로 앱만 지급한 경우입니다. iap-verify 로그와 해당 유저의 iap_purchases를 대조하세요.' },
+    { cat: 'economy', id: 'coupon_unverified', label: '확인 안 된 쿠폰 보상', sub: '24시간', get: (m) => m.flags_coupon_unverified_24h, fmt: fcnt, dir: 'up', warn: 1, crit: 5,
+      fix: 'redeem-coupon 기록 없이 쿠폰 크레딧이 들어온 경우입니다. 쿠폰 지급 로직 버그 또는 세이브 수정입니다.' },
+    { cat: 'economy', id: 'credit_cap', label: '무료 크레딧 한도 초과', sub: '24시간 · credit_cap', get: (m) => m.flags_credit_cap_24h, fmt: fcnt, dir: 'up', warn: 10, crit: 50,
+      fix: '하루 500 · 최대 3,000 한도를 넘는 무료 크레딧. 새 크레딧 보상(이벤트 · 업데이트 선물)을 넣었는데 한도 계산에 안 넣었는지 먼저 확인하세요 (<code>wallet.ts</code> 의 출처 목록).' },
+    { cat: 'economy', id: 'mismatch', label: '잔액 불일치 · 음수 (최신 버전)', sub: '24시간 · 최신 버전 유저만',
+      get: (m) => (m.mismatch_latest_24h == null ? m.flags_mismatch_24h + m.flags_negative_24h : m.mismatch_latest_24h), fmt: fcnt, dir: 'up', warn: 5, crit: 20,
+      note: (m) => (m.mismatch_latest_24h == null ? '' : `${n(m.mismatch_latest_users_24h)}명 · 크레딧·칩 등 ${n(m.mismatch_latest_key_24h)}건 · 구버전 ${n(m.mismatch_old_24h)}건 제외`),
+      fix: '구버전(1.1.9 · 1.2.0)의 불일치는 앱을 켤 때 오프라인 정산이 기록보다 먼저 일어나던 문제로, 1.2.1에서 고쳤습니다. 그래서 <b>최신 버전에서 나온 것만</b> 셉니다 (아래 「잔액 불일치 버전별」 표). 최신 버전에서 늘면 새로 추가한 재화 사용처가 <code>withCurrencySource</code>로 기록되지 않았거나 동기화 중 이중 반영된 경우입니다. 크레딧·칩 같은 중요 재화에서 나오면 세이브 수정을 의심하세요. 구버전 건수가 많으면 <code>app_config</code>의 최소 버전을 올려 업데이트를 강제하세요 (iOS 심사가 늦으면 Android 키만 먼저).' },
+    { cat: 'economy', id: 'violators', label: '상습 위반 계정', sub: '누적 위반 20회 이상', get: (m) => m.violators_20, fmt: fppl, dir: 'up', warn: 1, crit: 10,
+      note: (m) => `5회 이상 ${n(m.violators_5)}명`,
+      fix: '경제 탭 「경고가 많은 유저」에서 확인 후, 재화 회수 · 랭킹 제외 등 조치를 정하세요. 정상 유저가 반복해서 걸리면 규칙 기준을 조정해야 합니다.' },
+    { cat: 'economy', id: 'free_credit', label: '유저당 무료 크레딧 획득', sub: '24시간 · 결제·쿠폰 제외',
+      get: (m) => ratio(m.credits_free_24h, m.eco_users_24h), fmt: (v) => (v == null ? '–' : n(v)), dir: 'up', warn: 300, crit: 500,
+      note: (m) => `합계 ${nc(m.credits_free_24h)} · 소모 ${nc(m.credits_spent_24h)}`,
+      fix: '크레딧은 유료 재화라 무료 공급이 늘면 매출이 줄어듭니다. 경제 탭에서 크레딧 출처를 보고 어떤 보상이 커졌는지 확인하세요.' },
+    { cat: 'economy', id: 'coin_infl', label: '코인 인플레이션', sub: '유저당 24시간 순획득 · 7일 평균 대비',
+      get: (m) => { const a = ratio(coinNet24(m), m.eco_users_24h); const b = ratio(coinNet7(m), m.eco_users_daily_avg7); return a != null && b ? a / b : null; },
+      fmt: fmul, dir: 'up', warn: 1.5, crit: 2.5,
+      fix: '보상 배율 이벤트 · 밸런스 패치가 없었다면 사냥 · 오프라인 보상 계산 오류를 의심합니다. 출처별 표에서 급증한 출처를 찾으세요.' },
+    { cat: 'economy', id: 'coin_sink', label: '코인 소모율', sub: '24시간 소모 / 획득 · 판매 환급 상계',
+      get: (m) => { const e = coinNet24(m); const o = Math.min(m.coins_sell_24h || 0, m.coins_trade_24h || 0); return e > 0 ? (m.coins_spent_24h - o) / e : null; }, fmt: fpct(), dir: 'down', warn: 0.5, crit: 0.25,
+      fix: '쓸 곳이 없어 코인이 쌓이는 상태입니다. 무기상 거래 비용 · 강화 비용 등 소모처를 점검하세요.' },
+    { cat: 'economy', id: 'outlier', label: '코인 획득 이상치', sub: '24시간 순획득 · 그 유저 무기상 레벨의 거래 몇 회분',
+      get: (m) => (m.outlier_known >= 5 ? m.outlier_max_trades : null), fmt: (v) => (v == null ? '–' : nc(v) + '회분'), dir: 'up', warn: 3000, crit: 10000,
+      note: (m) => (m.outlier_unknown ? `무기상 레벨 미확인 ${n(m.outlier_unknown)}명 (24시간 접속)` : ''),
+      fix: '순획득 = 코인 획득 − 판매 환급 중 거래에 쓴 만큼 (지갑 검사와 같은 규칙). 평소 플레이는 하루 수백 회분 안쪽입니다. 아래 「코인 획득 이상치」 표에서 <b>오프라인·광고 비중</b>이 크면 정상 정산이고, <b>other</b>나 처음 보는 출처가 크면 그 계정 기록을 따로 보세요. 세이브를 고친 계정은 이 표보다 「잔액 불일치」에 먼저 걸립니다.' },
+    { cat: 'economy', id: 'sell_excess', label: '거래 없는 판매 환급', sub: '24시간 · 판매 − 거래 비용 · 거래 몇 회분',
+      get: (m) => (m.outlier_known >= 5 ? m.outlier_max_sell_excess : null), fmt: (v) => (v == null ? '–' : nc(v) + '회분'), dir: 'up', warn: 500, crit: 2000,
+      fix: '거래 없이 판매만 크게 들어온 경우입니다. 쌓아 둔 장비를 한꺼번에 판 것일 수 있고(서버는 동기화마다 200회분까지 허용), 그보다 크면 장비 복제 · 판매가 조작을 의심합니다.' },
+    { cat: 'economy', id: 'iap_gap', label: '결제 공백', sub: '마지막 실결제 이후 · 평소 간격 대비',
+      get: (m) => (m.iap_hourly_avg7 >= 0.5 && m.iap_hours_since_last != null ? m.iap_hours_since_last : null), fmt: fh,
+      level: (v, m) => (v >= Math.max(4, 8 / m.iap_hourly_avg7) ? 'crit' : v >= Math.max(2, 4 / m.iap_hourly_avg7) ? 'warn' : 'ok'),
+      thr: (m) => (m.iap_hourly_avg7 >= 0.5 ? `주의 ≥ ${fh(Math.max(2, 4 / m.iap_hourly_avg7))} · 위험 ≥ ${fh(Math.max(4, 8 / m.iap_hourly_avg7))}` : '시간당 0.5건 미만이면 판단 안 함'),
+      note: (m) => `평소 시간당 ${fx(1)(m.iap_hourly_avg7)}건`,
+      fix: '<b>결제 장애</b>일 수 있습니다. 직접 결제를 시도해 보고, iap-verify 로그 · Google Play Console / App Store Connect 상태를 확인하세요.' },
+    { cat: 'economy', id: 'refund', label: '환불률', sub: '30일 실결제',
+      get: (m) => (m.iap_30d >= 20 ? m.iap_refunds_30d / m.iap_30d : null), fmt: fpct(1), dir: 'up', warn: 0.05, crit: 0.1,
+      note: (m) => `${n(m.iap_refunds_30d)} / ${n(m.iap_30d)}건`,
+      fix: '환불 사유(스토어 콘솔)를 보고, 결제 후 지급 누락 문의가 원인이면 지급 로직을 점검하세요. 환불 악용(받고 환불)은 iap-refunds 회수가 적용되는지 확인합니다.' },
+    { cat: 'economy', id: 'burst_pay', label: '단시간 반복 결제', sub: '1시간에 5건 이상 결제한 유저', get: (m) => m.burst_payers, fmt: fppl, dir: 'up', warn: 1, crit: 3,
+      fix: '아래 표에서 확인하세요. 결제 버튼 중복 처리 · 소모 처리 실패로 반복 결제됐을 수 있고, 도용 카드일 수도 있습니다.' },
 
-  // 콘텐츠
-  { cat: 'content', id: 'pvp_win', label: 'PVP 공격 승률', sub: '24시간',
-    get: (m) => (m.pvp_battles_24h >= 50 ? m.pvp_attacker_win_24h : null), fmt: fpct(),
-    level: (v) => (v < 0.2 || v > 0.92 ? 'crit' : v < 0.35 || v > 0.8 ? 'warn' : 'ok'), thr: () => '정상 35~80% · 위험 20% 미만 또는 92% 초과',
-    note: (m) => `${n(m.pvp_battles_24h)}전`,
-    fix: '상대 추천이 너무 약하거나(승률 과다) 강한(과소) 상태입니다. pvp-opponents의 전투력 범위와 서버 전투 판정 변경 여부를 확인하세요.' },
-  { cat: 'content', id: 'pvp_abuse', label: 'PVP 1인 최다 공격', sub: '24시간', get: (m) => m.pvp_top_attacker_24h, fmt: (v) => n(v) + '회', dir: 'up', warn: 100, crit: 200,
-    fix: '도전권은 30분에 1장 + 구매분이라 하루 수십 회가 보통입니다. 크게 넘으면 도전권 지급 · 구매 검증 누락을 의심하세요.' },
-  { cat: 'content', id: 'matrix_cap', label: '메트릭스 100단계 도달', sub: '최근 7일 참여자 중',
-    get: (m) => (m.matrix_active7 >= 20 ? m.matrix_capped / m.matrix_active7 : null), fmt: fpct(), dir: 'up', warn: 0.1, crit: 0.25,
-    note: (m) => `${n(m.matrix_capped)} / ${n(m.matrix_active7)}명`,
-    fix: '<b>콘텐츠 소진</b> 신호입니다. 상한 확장이나 새 콘텐츠 일정을 앞당기세요.' },
-  { cat: 'content', id: 'lines_empty', label: '빈 노선', sub: '인원 0명', get: (m) => (m.lines_total >= 10 ? m.lines_empty / m.lines_total : null), fmt: fpct(), dir: 'up', warn: 0.2, crit: 0.4,
-    note: (m) => `${n(m.lines_empty)} / ${n(m.lines_total)}개 · 1인 노선 ${n(m.lines_solo)}개`,
-    fix: '노선 찾기 목록이 빈 노선으로 채워지면 신규 유저가 합류하기 어렵습니다. 빈 노선 자동 정리 · 추천 순서를 검토하세요.' },
-  { cat: 'content', id: 'line_leave', label: '노선 탈퇴 급증', sub: '24시간 · 7일 일평균 대비',
-    get: (m) => (m.line_leaves_daily_avg7 >= 5 ? m.line_leaves_24h / m.line_leaves_daily_avg7 : null), fmt: fmul, dir: 'up', warn: 2, crit: 4,
-    note: (m) => `${n(m.line_leaves_24h)}명 · 평소 ${fx(1)(m.line_leaves_daily_avg7)}명`,
-    fix: '노선 보상 · 팀 임무 · 진압열차 변경 직후라면 불만 신호입니다. 커뮤니티 반응을 같이 보세요.' },
-  { cat: 'content', id: 'line_req', label: '응답 없는 가입 신청', sub: '48시간 넘게 대기', get: (m) => m.line_requests_stale, fmt: fcnt, dir: 'up', warn: 20, crit: 100,
-    fix: '노선장이 접속하지 않는 노선입니다. 장기 미접속 노선장 위임 기능이나 신청 자동 만료를 검토하세요.' },
-  { cat: 'content', id: 'mission_fail', label: '팀 임무 실패율', sub: '24시간',
-    get: (m) => { const t = m.missions_failed_24h + m.missions_success_24h; return t >= 20 ? m.missions_failed_24h / t : null; }, fmt: fpct(), dir: 'up', warn: 0.5, crit: 0.7,
-    fix: '요구 전투력이 너무 높거나 도움 인원이 모이지 않는 상태입니다. <code>line-team.ts</code> 의 요구 전투력 · 모집 시간을 조정하세요.' },
+    // 콘텐츠
+    { cat: 'content', id: 'pvp_win', label: 'PVP 공격 승률', sub: '24시간',
+      get: (m) => (m.pvp_battles_24h >= 50 ? m.pvp_attacker_win_24h : null), fmt: fpct(),
+      level: (v) => (v < 0.2 || v > 0.92 ? 'crit' : v < 0.35 || v > 0.8 ? 'warn' : 'ok'), thr: () => '정상 35~80% · 위험 20% 미만 또는 92% 초과',
+      note: (m) => `${n(m.pvp_battles_24h)}전`,
+      fix: '상대 추천이 너무 약하거나(승률 과다) 강한(과소) 상태입니다. pvp-opponents의 전투력 범위와 서버 전투 판정 변경 여부를 확인하세요.' },
+    { cat: 'content', id: 'pvp_abuse', label: 'PVP 1인 최다 공격', sub: '24시간', get: (m) => m.pvp_top_attacker_24h, fmt: (v) => n(v) + '회', dir: 'up', warn: 100, crit: 200,
+      fix: '도전권은 30분에 1장 + 구매분이라 하루 수십 회가 보통입니다. 크게 넘으면 도전권 지급 · 구매 검증 누락을 의심하세요.' },
+    { cat: 'content', id: 'matrix_cap', label: '메트릭스 100단계 도달', sub: '최근 7일 참여자 중',
+      get: (m) => (m.matrix_active7 >= 20 ? m.matrix_capped / m.matrix_active7 : null), fmt: fpct(), dir: 'up', warn: 0.1, crit: 0.25,
+      note: (m) => `${n(m.matrix_capped)} / ${n(m.matrix_active7)}명`,
+      fix: '<b>콘텐츠 소진</b> 신호입니다. 상한 확장이나 새 콘텐츠 일정을 앞당기세요.' },
+    { cat: 'content', id: 'lines_empty', label: '빈 노선', sub: '인원 0명', get: (m) => (m.lines_total >= 10 ? m.lines_empty / m.lines_total : null), fmt: fpct(), dir: 'up', warn: 0.2, crit: 0.4,
+      note: (m) => `${n(m.lines_empty)} / ${n(m.lines_total)}개 · 1인 노선 ${n(m.lines_solo)}개`,
+      fix: '노선 찾기 목록이 빈 노선으로 채워지면 신규 유저가 합류하기 어렵습니다. 빈 노선 자동 정리 · 추천 순서를 검토하세요.' },
+    { cat: 'content', id: 'line_leave', label: '노선 탈퇴 급증', sub: '24시간 · 7일 일평균 대비',
+      get: (m) => (m.line_leaves_daily_avg7 >= 5 ? m.line_leaves_24h / m.line_leaves_daily_avg7 : null), fmt: fmul, dir: 'up', warn: 2, crit: 4,
+      note: (m) => `${n(m.line_leaves_24h)}명 · 평소 ${fx(1)(m.line_leaves_daily_avg7)}명`,
+      fix: '노선 보상 · 팀 임무 · 진압열차 변경 직후라면 불만 신호입니다. 커뮤니티 반응을 같이 보세요.' },
+    { cat: 'content', id: 'line_req', label: '응답 없는 가입 신청', sub: '48시간 넘게 대기', get: (m) => m.line_requests_stale, fmt: fcnt, dir: 'up', warn: 20, crit: 100,
+      fix: '노선장이 접속하지 않는 노선입니다. 장기 미접속 노선장 위임 기능이나 신청 자동 만료를 검토하세요.' },
+    { cat: 'content', id: 'mission_fail', label: '팀 임무 실패율', sub: '24시간',
+      get: (m) => { const t = m.missions_failed_24h + m.missions_success_24h; return t >= 20 ? m.missions_failed_24h / t : null; }, fmt: fpct(), dir: 'up', warn: 0.5, crit: 0.7,
+      fix: '요구 전투력이 너무 높거나 도움 인원이 모이지 않는 상태입니다. <code>line-team.ts</code> 의 요구 전투력 · 모집 시간을 조정하세요.' },
 
-  // 채팅
-  { cat: 'chat', id: 'reports_open', label: '미처리 신고', get: (m) => m.reports_open, fmt: fcnt, dir: 'up', warn: 1, crit: 10,
-    fix: 'SQL Editor: <code>select * from chat_reports where status=\'open\' order by created_at;</code> 처리 → <code>select public.admin_handle_report(&lt;id&gt;, \'delete\', 7);</code> (문제 없음은 \'reject\')' },
-  { cat: 'chat', id: 'reports_age', label: '가장 오래된 미처리 신고', get: (m) => (m.reports_open > 0 ? m.reports_oldest_open_h : 0), fmt: fh, dir: 'up', warn: 12, crit: 24,
-    fix: '신고 처리 지연은 스토어 정책(UGC 신고 대응) 위반 사유가 될 수 있습니다. 24시간 안에 처리하세요.' },
-  { cat: 'chat', id: 'reports_spike', label: '신고 급증', sub: '24시간 · 7일 일평균 대비',
-    get: (m) => (m.reports_daily_avg7 >= 3 || m.reports_24h >= 5 ? m.reports_24h / Math.max(m.reports_daily_avg7, 1) : null), fmt: fmul, dir: 'up', warn: 2, crit: 4,
-    note: (m) => `${n(m.reports_24h)}건 · 평소 ${fx(1)(m.reports_daily_avg7)}건`,
-    fix: '분쟁 · 도배 · 특정 유저의 악성 채팅이 있는지 아래 「신고가 몰린 유저」를 보세요.' },
-  { cat: 'chat', id: 'reported_users', label: '다수 신고 · 미제재 유저', sub: '7일 · 신고자 3명 이상', get: (m) => m.reported_users_3plus, fmt: fppl, dir: 'up', warn: 1, crit: 5,
-    fix: '채팅 내용을 확인한 뒤 <code>select public.admin_delete_user_chat(\'&lt;user_id&gt;\');</code> 와 신고 처리(제재 일수)를 함께 하세요.' },
-  { cat: 'chat', id: 'spam', label: '도배 의심', sub: '10분 동안 한 사람 최다 메시지', get: (m) => m.chat_top_sender_10m, fmt: (v) => n(v) + '개', dir: 'up', warn: 15, crit: 30,
-    note: (m) => `1시간 월드 ${n(m.chat_1h)} · 노선 ${n(m.line_chat_1h)} · 제재 중 ${n(m.bans_active)}명`,
-    fix: '아래 「도배 의심」 표를 확인하세요. 전송 간격 제한이 서버에서 적용되는지 점검이 필요합니다.' },
+    // 채팅
+    { cat: 'chat', id: 'reports_open', label: '미처리 신고', get: (m) => m.reports_open, fmt: fcnt, dir: 'up', warn: 1, crit: 10,
+      fix: 'SQL Editor: <code>select * from chat_reports where status=\'open\' order by created_at;</code> 처리 → <code>select public.admin_handle_report(&lt;id&gt;, \'delete\', 7);</code> (문제 없음은 \'reject\')' },
+    { cat: 'chat', id: 'reports_age', label: '가장 오래된 미처리 신고', get: (m) => (m.reports_open > 0 ? m.reports_oldest_open_h : 0), fmt: fh, dir: 'up', warn: 12, crit: 24,
+      fix: '신고 처리 지연은 스토어 정책(UGC 신고 대응) 위반 사유가 될 수 있습니다. 24시간 안에 처리하세요.' },
+    { cat: 'chat', id: 'reports_spike', label: '신고 급증', sub: '24시간 · 7일 일평균 대비',
+      get: (m) => (m.reports_daily_avg7 >= 3 || m.reports_24h >= 5 ? m.reports_24h / Math.max(m.reports_daily_avg7, 1) : null), fmt: fmul, dir: 'up', warn: 2, crit: 4,
+      note: (m) => `${n(m.reports_24h)}건 · 평소 ${fx(1)(m.reports_daily_avg7)}건`,
+      fix: '분쟁 · 도배 · 특정 유저의 악성 채팅이 있는지 아래 「신고가 몰린 유저」를 보세요.' },
+    { cat: 'chat', id: 'reported_users', label: '다수 신고 · 미제재 유저', sub: '7일 · 신고자 3명 이상', get: (m) => m.reported_users_3plus, fmt: fppl, dir: 'up', warn: 1, crit: 5,
+      fix: '채팅 내용을 확인한 뒤 <code>select public.admin_delete_user_chat(\'&lt;user_id&gt;\');</code> 와 신고 처리(제재 일수)를 함께 하세요.' },
+    { cat: 'chat', id: 'spam', label: '도배 의심', sub: '10분 동안 한 사람 최다 메시지', get: (m) => m.chat_top_sender_10m, fmt: (v) => n(v) + '개', dir: 'up', warn: 15, crit: 30,
+      note: (m) => `1시간 월드 ${n(m.chat_1h)} · 노선 ${n(m.line_chat_1h)} · 제재 중 ${n(m.bans_active)}명`,
+      fix: '아래 「도배 의심」 표를 확인하세요. 전송 간격 제한이 서버에서 적용되는지 점검이 필요합니다.' },
 
-  // 보안 · 어뷰징
-  { cat: 'security', id: 'recovery', label: '계정 복구 실패', sub: '최근 1시간', get: (m) => m.recovery_fail_1h, fmt: fcnt, dir: 'up', warn: 10, crit: 30,
-    note: (m) => `IP ${n(m.recovery_fail_ips_1h)}개 · 24시간 성공 ${n(m.recovery_ok_24h)}건`,
-    fix: '복구 코드 <b>무차별 대입</b> 시도일 수 있습니다. 적은 IP에서 많이 실패하면 해당 IP를 막고(<code>recovery_attempts</code>), 시도 제한을 낮추세요.' },
-  { cat: 'security', id: 'coupon_brute', label: '쿠폰 입력 반복', sub: '1시간 · 한 사람 최다 시도', get: (m) => m.coupon_attempts_max_user_1h, fmt: (v) => n(v) + '회', dir: 'up', warn: 20, crit: 50,
-    note: (m) => `전체 ${n(m.coupon_attempts_1h)}회`,
-    fix: '쿠폰 코드 추측 시도입니다. 쿠폰 코드를 길게 만들고 redeem-coupon의 시도 제한을 확인하세요.' },
-  { cat: 'security', id: 'sandbox', label: '테스트 결제 (운영 DB)', sub: '24시간 · 샌드박스 · 라이선스 테스터', get: (m) => m.iap_sandbox_24h, fmt: fcnt, dir: 'up', warn: 20, crit: 100,
-    fix: '테스터 계정 결제입니다. 테스터가 아닌 유저가 테스트 결제로 크레딧을 받으면 무료로 재화를 얻게 되니, Play Console 라이선스 테스터 목록을 확인하세요.' },
+    // 보안 · 어뷰징
+    { cat: 'security', id: 'recovery', label: '계정 복구 실패', sub: '최근 1시간', get: (m) => m.recovery_fail_1h, fmt: fcnt, dir: 'up', warn: 10, crit: 30,
+      note: (m) => `IP ${n(m.recovery_fail_ips_1h)}개 · 24시간 성공 ${n(m.recovery_ok_24h)}건`,
+      fix: '복구 코드 <b>무차별 대입</b> 시도일 수 있습니다. 적은 IP에서 많이 실패하면 해당 IP를 막고(<code>recovery_attempts</code>), 시도 제한을 낮추세요.' },
+    { cat: 'security', id: 'coupon_brute', label: '쿠폰 입력 반복', sub: '1시간 · 한 사람 최다 시도', get: (m) => m.coupon_attempts_max_user_1h, fmt: (v) => n(v) + '회', dir: 'up', warn: 20, crit: 50,
+      note: (m) => `전체 ${n(m.coupon_attempts_1h)}회`,
+      fix: '쿠폰 코드 추측 시도입니다. 쿠폰 코드를 길게 만들고 redeem-coupon의 시도 제한을 확인하세요.' },
+    { cat: 'security', id: 'sandbox', label: '테스트 결제 (운영 DB)', sub: '24시간 · 샌드박스 · 라이선스 테스터', get: (m) => m.iap_sandbox_24h, fmt: fcnt, dir: 'up', warn: 20, crit: 100,
+      fix: '테스터 계정 결제입니다. 테스터가 아닌 유저가 테스트 결제로 크레딧을 받으면 무료로 재화를 얻게 되니, Play Console 라이선스 테스터 목록을 확인하세요.' },
 
-  // 트러블 슈팅
-  { cat: 'ops', id: 'cron', label: '예약 작업 실패', sub: 'pg_cron · 24시간', get: (m) => (m.cron_available ? m.cron_failures_24h : null), fmt: fcnt, dir: 'up', warn: 1, crit: 3,
-    note: (m) => (m.cron_available ? `작업 ${n(m.cron_jobs)}개` : 'pg_cron 정보를 읽지 못함'),
-    fix: '아래 「예약 작업」 표에서 실패한 작업과 오류를 보세요. 채팅 정리 · 기록 정리가 멈추면 용량이 커지고, 주간 정산이 멈추면 보상이 안 나갑니다.' },
-  { cat: 'ops', id: 'pvp_settle', label: 'PVP 주간 정산', sub: '월 09:05 KST',
-    get: (m) => (m.week_started_min >= 60 ? (m.pvp_last_settled ?? -1) >= m.expected_settled ? 1 : 0 : null), fmt: (v) => (v ? '완료' : '누락'),
-    level: (v) => (v ? 'ok' : 'crit'), thr: () => '주 시작 1시간 뒤에도 지난주 기록이 없으면 위험',
-    fix: 'SQL Editor에서 직접 정산: <code>select public.pvp_settle_week(public.pvp_week_of(now()) - 1);</code> 실행 후 예약 작업 실패 원인을 확인하세요.' },
-  { cat: 'ops', id: 'matrix_settle', label: '메트릭스 주간 정산', sub: '월 09:07 KST',
-    get: (m) => (m.week_started_min >= 60 ? (m.matrix_last_settled ?? -1) >= m.expected_settled ? 1 : 0 : null), fmt: (v) => (v ? '완료' : '누락'),
-    level: (v) => (v ? 'ok' : 'crit'), thr: () => '주 시작 1시간 뒤에도 지난주 기록이 없으면 위험',
-    fix: 'SQL Editor에서 직접 정산: <code>select public.matrix_settle_week(public.pvp_week_of(now()) - 1);</code>' },
-  { cat: 'ops', id: 'http', label: '외부 호출 실패', sub: 'pg_net · 신고 알림 등 · 24시간', get: (m) => (m.http_total_24h == null ? null : m.http_failed_24h), fmt: fcnt, dir: 'up', warn: 1, crit: 5,
-    note: (m) => (m.http_total_24h == null ? '' : `전체 ${n(m.http_total_24h)}건`),
-    fix: '신고 알림(report-alert) Edge Function이 실패하는 경우가 많습니다. Vault의 함수 주소 · 키와 report-alert 로그를 확인하세요.' },
-  { cat: 'ops', id: 'missions_stuck', label: '정산 안 된 팀 임무', sub: '모집 마감 1시간 경과', get: (m) => m.missions_stuck, fmt: fcnt, dir: 'up', warn: 1, crit: 10,
-    fix: '<code>line</code> Edge Function의 임무 결과 처리 누락입니다. 해당 노선 유저가 보상을 못 받으니 로그 확인 후 수동 처리하세요: <code>select * from line_team_missions where status=\'recruiting\' and recruit_ends_at &lt; now()-interval \'1 hour\';</code>' },
-  { cat: 'ops', id: 'revocation', label: '환불 회수 미적용', sub: '1시간 넘게 앱에 반영 안 됨', get: (m) => m.revocations_stale, fmt: fcnt, dir: 'up', warn: 1, crit: 5,
-    note: (m) => `대기 전체 ${n(m.revocations_pending)}건`,
-    fix: '환불한 유저가 앱을 켜지 않으면 반영되지 않습니다(정상). 오래 쌓이면 접속은 하는데 회수가 안 되는지 iap-refunds · wallet-sync 로그를 확인하세요.' },
-  { cat: 'ops', id: 'orphan_iap', label: '계정 없는 결제', sub: '30일 · user_id 비어 있음', get: (m) => m.iap_orphan_30d, fmt: fcnt, dir: 'up', warn: 1, crit: 5,
-    fix: '결제 후 계정이 삭제됐거나 검증 시 로그인 정보가 빠진 경우입니다. 고객 문의가 오면 order_id로 찾아 지급하세요.' },
-];
+    // 트러블 슈팅
+    { cat: 'ops', id: 'cron', label: '예약 작업 실패', sub: 'pg_cron · 24시간', get: (m) => (m.cron_available ? m.cron_failures_24h : null), fmt: fcnt, dir: 'up', warn: 1, crit: 3,
+      note: (m) => (m.cron_available ? `작업 ${n(m.cron_jobs)}개` : 'pg_cron 정보를 읽지 못함'),
+      fix: '아래 「예약 작업」 표에서 실패한 작업과 오류를 보세요. 채팅 정리 · 기록 정리가 멈추면 용량이 커지고, 주간 정산이 멈추면 보상이 안 나갑니다.' },
+    { cat: 'ops', id: 'pvp_settle', label: 'PVP 주간 정산', sub: '월 09:05 KST',
+      get: (m) => (m.week_started_min >= 60 ? (m.pvp_last_settled ?? -1) >= m.expected_settled ? 1 : 0 : null), fmt: (v) => (v ? '완료' : '누락'),
+      level: (v) => (v ? 'ok' : 'crit'), thr: () => '주 시작 1시간 뒤에도 지난주 기록이 없으면 위험',
+      fix: 'SQL Editor에서 직접 정산: <code>select public.pvp_settle_week(public.pvp_week_of(now()) - 1);</code> 실행 후 예약 작업 실패 원인을 확인하세요.' },
+    { cat: 'ops', id: 'matrix_settle', label: '메트릭스 주간 정산', sub: '월 09:07 KST',
+      get: (m) => (m.week_started_min >= 60 ? (m.matrix_last_settled ?? -1) >= m.expected_settled ? 1 : 0 : null), fmt: (v) => (v ? '완료' : '누락'),
+      level: (v) => (v ? 'ok' : 'crit'), thr: () => '주 시작 1시간 뒤에도 지난주 기록이 없으면 위험',
+      fix: 'SQL Editor에서 직접 정산: <code>select public.matrix_settle_week(public.pvp_week_of(now()) - 1);</code>' },
+    { cat: 'ops', id: 'http', label: '외부 호출 실패', sub: 'pg_net · 신고 알림 등 · 24시간', get: (m) => (m.http_total_24h == null ? null : m.http_failed_24h), fmt: fcnt, dir: 'up', warn: 1, crit: 5,
+      note: (m) => (m.http_total_24h == null ? '' : `전체 ${n(m.http_total_24h)}건`),
+      fix: '신고 알림(report-alert) Edge Function이 실패하는 경우가 많습니다. Vault의 함수 주소 · 키와 report-alert 로그를 확인하세요.' },
+    { cat: 'ops', id: 'missions_stuck', label: '정산 안 된 팀 임무', sub: '모집 마감 1시간 경과', get: (m) => m.missions_stuck, fmt: fcnt, dir: 'up', warn: 1, crit: 10,
+      fix: '<code>line</code> Edge Function의 임무 결과 처리 누락입니다. 해당 노선 유저가 보상을 못 받으니 로그 확인 후 수동 처리하세요: <code>select * from line_team_missions where status=\'recruiting\' and recruit_ends_at &lt; now()-interval \'1 hour\';</code>' },
+    { cat: 'ops', id: 'revocation', label: '환불 회수 미적용', sub: '1시간 넘게 앱에 반영 안 됨', get: (m) => m.revocations_stale, fmt: fcnt, dir: 'up', warn: 1, crit: 5,
+      note: (m) => `대기 전체 ${n(m.revocations_pending)}건`,
+      fix: '환불한 유저가 앱을 켜지 않으면 반영되지 않습니다(정상). 오래 쌓이면 접속은 하는데 회수가 안 되는지 iap-refunds · wallet-sync 로그를 확인하세요.' },
+    { cat: 'ops', id: 'orphan_iap', label: '계정 없는 결제', sub: '30일 · user_id 비어 있음', get: (m) => m.iap_orphan_30d, fmt: fcnt, dir: 'up', warn: 1, crit: 5,
+      fix: '결제 후 계정이 삭제됐거나 검증 시 로그인 정보가 빠진 경우입니다. 고객 문의가 오면 order_id로 찾아 지급하세요.' },
+  ];
+}
+const RISK_RULES = GAME.riskRules();
 
 // 코인 순획득: 판매 환급 중 거래에 쓴 만큼은 거래 비용이 돌아온 것이라 뺀다 (지갑 검사와 같은 규칙)
 function coinNet24(m) { return Math.max(0, m.coins_earned_24h - Math.min(m.coins_sell_24h || 0, m.coins_trade_24h || 0)); }
@@ -1584,7 +1602,7 @@ function renderRisk() {
   const isLatest = (v) => { const a = String(v).split('.').map(Number); if (a.some(Number.isNaN) || latestArr.some(Number.isNaN)) return false; for (let i = 0; i < Math.max(a.length, latestArr.length); i++) { const d = (a[i] || 0) - (latestArr[i] || 0); if (d) return d > 0; } return true; };
   table('tMismatchVer', [
     { h: '버전', f: (x) => esc(x.version) + (isLatest(x.version) ? ' <span class="tag ok">최신</span>' : ' <span class="tag">구버전</span>') },
-    { h: '재화', f: (x) => esc(CUR_NAME[x.currency] || x.currency) + (['coins', 'fame', 'chrome', 'food'].includes(x.currency) ? '' : ' <span class="tag warn">중요</span>') },
+    { h: '재화', f: (x) => esc(CUR_NAME[x.currency] || x.currency) + (COMMON_CUR.has(x.currency) ? '' : ' <span class="tag warn">중요</span>') },
     { h: '건수', r: true, f: (x) => n(x.flags) },
     { h: '유저', r: true, f: (x) => n(x.users) },
     { h: '차이 합계', r: true, f: (x) => nc(x.diff_sum) },
