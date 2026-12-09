@@ -68,7 +68,7 @@ C:\Dev_App_Dashbord
 
 ## NEON STATION 메모
 
-- 집계 함수 원본은 게임 저장소 `C:\Dev\supabase\migrations\` 의 `20261208130000_ops_dashboard.sql`, `20261208130100_ops_dashboard_indexes.sql`(선택), `20261208135000_wallet_merchant_level.sql`, `20261208140000_ops_risk.sql`. 이 폴더의 `games/neon-station/sql/` 은 사본이다.
+- 집계 함수 원본은 게임 저장소 `C:\Dev\supabase\migrations\` 의 `20261208130000_ops_dashboard.sql`, `20261208130100_ops_dashboard_indexes.sql`(선택), `20261208135000_wallet_merchant_level.sql`, `20261208140000_ops_risk.sql`, `20261209110000_wallet_flags_app_version.sql`(경고에 앱 버전 저장 · ops_risk 다시 만듦, `wallet-sync` 함수 배포보다 먼저). 이 폴더의 `games/neon-station/sql/` 은 사본이다.
 - 상품 가격이 바뀌면 `ops_products` 가격표를 맞춘다 (`src/game/data/shop.ts` 의 `priceKrw`).
 - 무기상 거래 비용 공식이 바뀌면 `ops_trade_cost` 를 맞춘다 (`src/game/data/merchant.ts` 의 `tradeCost`).
 - 리스크 판정 기준은 `index.html` 의 `RISK_RULES` (`warn` · `crit`). SQL은 값만 계산한다.
