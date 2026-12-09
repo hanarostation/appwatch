@@ -29,15 +29,23 @@ C:\Dev_App_Dashbord
 ## 게임 추가하기
 
 1. 그 게임 Supabase에 집계 함수를 만든다. `games/neon-station/sql/` 을 본떠 `ops_admins`, `ops_is_admin()`, `ops_live()`, `ops_overview()`, `ops_risk()` 를 같은 이름 · 같은 반환 형태로 만든다. 테이블 이름 · 재화 · 출처는 게임에 맞게 바꾼다.
-2. `index.html` 맨 위 `GAMES` 에 한 줄 추가:
+2. `index.html` 맨 위 `GAMES` 에 항목 추가:
    ```js
-   { id: 'new-game', name: 'NEW GAME', url: 'https://xxxx.supabase.co', key: 'sb_publishable_...' },
+   {
+     id: 'new-game', name: 'NEW GAME', url: 'https://xxxx.supabase.co', key: 'sb_publishable_...',
+     currencies: [{ id: 'gold', name: '골드', common: true }, { id: 'gems', name: '보석' }],
+     sources: { quest: '퀘스트', shop: '상점 구매' },
+     riskRules: newGameRiskRules,
+   },
    ```
-   key 는 앱에 들어 있는 공개(Publishable) 키. service_role 키는 절대 넣지 않는다.
+   - key 는 앱에 들어 있는 공개(Publishable) 키. service_role 키는 절대 넣지 않는다.
+   - `currencies`: 경제 탭에 보일 재화 (첫 번째가 기본 선택). `common: true` 가 아닌 재화는 잔액 불일치 표에 「중요」로 표시된다.
+   - `sources`: 재화 출처 id → 표시 이름.
+   - `riskRules`: 리스크 규칙 배열을 돌려주는 함수. `neonStationRiskRules()` 를 복사해 그 게임 `ops_risk()` 지표에 맞게 고친다.
 3. 그 게임 Supabase에 관리자 계정을 만들고 `ops_admins` 에 등록한다 (아래 참고).
 4. `games/<id>/sql/` 에 적용한 SQL 사본을 남긴다.
 
-지금 재화 이름 · 출처 이름 · 리스크 판정 기준(`CURRENCIES`, `SOURCE_NAME`, `RISK_RULES`)은 NEON STATION 기준이다. 두 번째 게임을 붙일 때 이 값들을 `GAMES` 항목별로 나누면 된다.
+재화 이름 · 출처 이름 · 리스크 판정 기준은 게임마다 `GAMES` 항목에 들어 있다. 진영 이름(`RACE_NAME`) · 지갑 경고 사유(`FLAG_NAME`) · `?demo` 가짜 데이터는 아직 NEON STATION 기준으로 공통이다.
 
 ## 관리자 계정 (게임마다)
 
