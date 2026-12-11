@@ -961,7 +961,7 @@ function renderLive() {
 
   table('tPurchases', [
     { h: '시각', f: (x) => `${fmtTime(x.created_at)}<br><span style="color:var(--text-3);font-size:11px">${ago(x.created_at)}</span>`, muted: true },
-    { h: '닉네임', f: (x) => esc(x.nickname || '(삭제/미설정)') },
+    { h: '닉네임', f: (x) => (x.nickname ? esc(x.nickname) : x.user_id ? `<span style="color:var(--text-3)">${esc(String(x.user_id).slice(0, 8))}</span>` : '(닉네임 없음)') },
     { h: '상품', f: (x) => esc(x.product_name) },
     { h: '플랫폼', f: (x) => esc(PLATFORM_NAME[x.platform] || x.platform) + (x.environment && !/^Production$/i.test(x.environment) ? ` <span class="tag warn">${esc(x.environment)}</span>` : '') },
     { h: '금액', r: true, f: (x) => x.refunded_at ? `<span class="tag bad">환불</span> <s>${won(x.krw)}</s>` : won(x.krw) },
