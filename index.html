@@ -165,6 +165,24 @@ nav.tabs .badge.warn { background: var(--warning); color: #0b0b0b; }
 .chips button.on .badge { box-shadow: 0 0 0 1.5px #0b0b0b; }
 .risk-cat h3 .ic { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 5px; font-size: 11px; font-weight: 800; }
 .err-box { background: #2a1214; border: 1px solid #5a2020; color: #ffb3b3; border-radius: var(--radius); padding: 12px 14px; font-size: 13px; white-space: pre-wrap; }
+/* ── 유저 조회 · 상세 ── */
+.pl-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+.pl-bar .grow { flex: 1; }
+.pl-bar input[type=search] { background: var(--page); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; min-width: 240px; outline: none; }
+.pl-bar input[type=search]:focus { border-color: var(--brand-2); }
+.pl-pager { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 10px; }
+.tbl-wrap.tall { max-height: 640px; }
+tr[data-uid] { cursor: pointer; }
+tr[data-uid]:hover td { background: rgba(255,255,255,.03); }
+.uid { color: var(--text-3); font-size: 11px; }
+.modal { position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,.6); display: flex; justify-content: center; align-items: flex-start; padding: 32px 16px; overflow-y: auto; }
+.modal-card { width: min(1200px, 100%); background: var(--page); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px 22px; display: grid; gap: 16px; }
+.modal-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.modal-head h2 { margin: 0; font-size: 20px; }
+.modal-head .grow { flex: 1; }
+.kv { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; font-size: 13px; }
+.kv dt { color: var(--text-2); }
+.kv dd { margin: 0; font-variant-numeric: tabular-nums; }
 </style>
 </head>
 <body>
@@ -238,6 +256,8 @@ nav.tabs .badge.warn { background: var(--warning); color: #0b0b0b; }
     <nav class="tabs" id="tabs">
       <button data-tab="live" class="on">실시간</button>
       <button data-tab="users">유저</button>
+      <button data-tab="ustats">유저 통계</button>
+      <button data-tab="players">유저 조회</button>
       <button data-tab="pay">결제</button>
       <button data-tab="eco">경제</button>
       <button data-tab="content">콘텐츠 · 운영</button>
@@ -351,6 +371,112 @@ nav.tabs .badge.warn { background: var(--warning); color: #0b0b0b; }
           <h3>가입 코호트 리텐션</h3>
           <p class="hint">가입 다음 날(D1) · 7일 뒤(D7)에 접속한 비율 · 최근 30일 가입자</p>
           <div class="tbl-wrap"><table id="tRetention"></table></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 유저 통계 -->
+    <section class="tab" id="tab-ustats" hidden>
+      <div class="err-box" id="usErr" hidden></div>
+      <div class="tiles" id="usTiles"></div>
+      <div class="grid2">
+        <div class="panel">
+          <h3>최고 도달 구역</h3>
+          <p class="hint">서버 백업의 최고 스테이지 · 최근 7일 접속 / 7일 넘게 안 들어온 유저(그 구역에서 멈춤)</p>
+          <div class="chart tall"><canvas id="cUsBands"></canvas></div>
+        </div>
+        <div class="panel">
+          <h3>스테이지 분포 (최근 7일 접속)</h3>
+          <p class="hint">최고 스테이지 · 5스테이지 단위 · 하드는 한 칸으로</p>
+          <div class="chart tall"><canvas id="cUsStages"></canvas></div>
+        </div>
+      </div>
+      <div class="grid2">
+        <div class="panel">
+          <h3>가입 후 경과일별 진행</h3>
+          <p class="hint">계정 나이로 묶은 평균 레벨 · 최고 스테이지 · 지금도 접속하는 비율(최근 7일)</p>
+          <div class="tbl-wrap"><table id="tUsAge"></table></div>
+        </div>
+        <div class="panel">
+          <h3>결제자 vs 비결제자</h3>
+          <p class="hint">한 번이라도 지갑 동기화한 유저 · 실결제 기준</p>
+          <div class="tbl-wrap"><table id="tUsPayers"></table></div>
+        </div>
+      </div>
+      <div class="grid3">
+        <div class="panel">
+          <h3>접속 일수</h3>
+          <p class="hint" id="usDaysHint">선택한 기간 안에 재화 기록이 있는 날 수</p>
+          <div class="chart short"><canvas id="cUsDays"></canvas></div>
+        </div>
+        <div class="panel">
+          <h3>무기상 레벨</h3>
+          <p class="hint">최근 7일 접속 · 5레벨 단위</p>
+          <div class="chart short"><canvas id="cUsMerchant"></canvas></div>
+        </div>
+        <div class="panel">
+          <h3>PVP 리그</h3>
+          <p class="hint">PVP 등록 유저</p>
+          <div class="chart short"><canvas id="cUsTiers"></canvas></div>
+        </div>
+      </div>
+      <div class="grid2">
+        <div class="panel">
+          <h3>1인당 하루 획득량</h3>
+          <p class="hint" id="usEarnHint">그 재화를 얻은 날 하루 평균 · 유저 사이 분포</p>
+          <div class="tbl-wrap"><table id="tUsEarn"></table></div>
+        </div>
+        <div class="panel">
+          <h3>진행 상위 20명</h3>
+          <p class="hint">최고 스테이지 순 · 누르면 상세</p>
+          <div class="tbl-wrap"><table id="tUsTop"></table></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 유저 조회 -->
+    <section class="tab" id="tab-players" hidden>
+      <div class="err-box" id="plErr" hidden></div>
+      <div class="panel">
+        <form class="pl-bar" id="plForm">
+          <input id="plQ" type="search" placeholder="닉네임 또는 user_id 앞부분" autocomplete="off">
+          <label class="ctrl">정렬
+            <select id="plSort">
+              <option value="seen">최근 접속</option>
+              <option value="new">최근 가입</option>
+              <option value="level">레벨</option>
+              <option value="stage">최고 스테이지</option>
+              <option value="cp">전투력</option>
+              <option value="paid">결제액</option>
+              <option value="coins">코인 보유</option>
+              <option value="credits">크레딧 보유</option>
+            </select>
+          </label>
+          <label class="ctrl">접속
+            <select id="plActive">
+              <option value="">전체</option>
+              <option value="1">1일 안</option>
+              <option value="7">7일 안</option>
+              <option value="30">30일 안</option>
+            </select>
+          </label>
+          <label class="ctrl">결제
+            <select id="plPayer">
+              <option value="">전체</option>
+              <option value="1">결제자</option>
+              <option value="0">비결제자</option>
+            </select>
+          </label>
+          <button class="btn" type="submit">검색</button>
+          <span class="grow"></span>
+          <span class="status" id="plCount"></span>
+        </form>
+        <p class="hint">행을 누르면 유저 상세가 열립니다 · 다른 탭 표의 유저 행도 누르면 열립니다</p>
+        <div class="tbl-wrap tall"><table id="tPlayers"></table></div>
+        <div class="pl-pager">
+          <button class="btn" type="button" id="plPrev">이전</button>
+          <span class="status" id="plPage"></span>
+          <button class="btn" type="button" id="plNext">다음</button>
         </div>
       </div>
     </section>
@@ -503,6 +629,22 @@ nav.tabs .badge.warn { background: var(--warning); color: #0b0b0b; }
   </main>
 </div>
 
+<!-- 유저 상세 -->
+<div class="modal" id="pModal" hidden>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="pmTitle">
+    <div class="modal-head">
+      <div>
+        <h2 id="pmTitle">유저 상세</h2>
+        <div class="status" id="pmSub"></div>
+      </div>
+      <span class="grow"></span>
+      <button class="btn" type="button" id="pmCopy">ID 복사</button>
+      <button class="btn" type="button" id="pmClose">닫기</button>
+    </div>
+    <div id="pmBody"></div>
+  </div>
+</div>
+
 <script>
 'use strict';
 
@@ -627,6 +769,7 @@ async function init() {
   setupGames();
   bindUi();
   bindRiskUi();
+  bindPlayersUi();
   if (isDemo) {
     $('demoBanner').hidden = false;
     $('logoutBtn').hidden = true;
@@ -708,7 +851,7 @@ function showApp() {
   refreshAll();
   scheduleLive();
   clearInterval(overviewTimer);
-  overviewTimer = setInterval(() => { if (!document.hidden) loadOverview(); }, OVERVIEW_EVERY_MS);
+  overviewTimer = setInterval(() => { if (!document.hidden) { loadOverview(); if (ustatsVisible()) loadUserStats(); } }, OVERVIEW_EVERY_MS);
   clearInterval(riskTimer);
   riskTimer = setInterval(() => { if (!document.hidden) loadRisk(); }, RISK_EVERY_MS);
 }
@@ -735,11 +878,12 @@ function bindUi() {
   });
   $('logoutBtn').addEventListener('click', async () => {
     clearTimeout(liveTimer); clearInterval(overviewTimer); clearInterval(riskTimer);
+    closePlayer();
     if (sb) await sb.auth.signOut();
     showLogin('로그아웃했습니다.');
   });
   $('refreshBtn').addEventListener('click', refreshAll);
-  $('days').addEventListener('change', loadOverview);
+  $('days').addEventListener('change', () => { loadOverview(); if (ustatsVisible()) loadUserStats(); });
   $('includeTest').addEventListener('change', refreshAll);
   $('interval').addEventListener('change', scheduleLive);
   $('tabs').addEventListener('click', (e) => {
@@ -748,6 +892,8 @@ function bindUi() {
     document.querySelectorAll('#tabs button').forEach((x) => x.classList.toggle('on', x === b));
     document.querySelectorAll('section.tab').forEach((s) => { s.hidden = s.id !== 'tab-' + b.dataset.tab; });
     Object.values(charts).forEach((c) => c.resize());
+    if (b.dataset.tab === 'ustats') loadUserStats();
+    if (b.dataset.tab === 'players' && !plLoaded) loadPlayers();
   });
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden && !$('app').hidden) {
@@ -772,7 +918,11 @@ function scheduleLive() {
   setStatus();
 }
 
-function refreshAll() { loadLive(); loadOverview(); loadRisk(); }
+function refreshAll() {
+  loadLive(); loadOverview(); loadRisk();
+  if (ustatsVisible()) loadUserStats(true);
+  if (plLoaded) loadPlayers();
+}
 
 let lastError = '';
 function setStatus() {
@@ -924,7 +1074,8 @@ function table(id, cols, rows, empty = '데이터 없음') {
     return;
   }
   const head = '<thead><tr>' + cols.map((c) => `<th class="${c.r ? 'r' : ''}">${esc(c.h)}</th>`).join('') + '</tr></thead>';
-  const body = '<tbody>' + rows.map((r) => '<tr>' + cols.map((c) => `<td class="${c.r ? 'r' : ''} ${c.muted ? 'muted' : ''}">${c.f(r)}</td>`).join('') + '</tr>').join('') + '</tbody>';
+  // user_id 가 있는 행은 누르면 유저 상세가 열린다
+  const body = '<tbody>' + rows.map((r) => (r && r.user_id ? `<tr data-uid="${esc(r.user_id)}" title="누르면 유저 상세">` : '<tr>') + cols.map((c) => `<td class="${c.r ? 'r' : ''} ${c.muted ? 'muted' : ''}">${c.f(r)}</td>`).join('') + '</tr>').join('') + '</tbody>';
   el.innerHTML = head + body;
 }
 const shareCell = (v, max, txt, color = SERIES[0]) => `<span class="share">${txt}<i style="width:${max > 0 ? Math.max(2, (v / max) * 80) : 0}px;background:${color}"></i></span>`;
@@ -1682,6 +1833,431 @@ function demoRisk() {
     tables: [{ name: 'currency_ledger', bytes: 1.6 * 1024 ** 3, rows_est: 1.9e7 }, { name: 'player_saves', bytes: 420 * 1024 ** 2, rows_est: 15200 }, { name: 'pvp_battles', bytes: 180 * 1024 ** 2, rows_est: 1.2e6 }, { name: 'wallet_flags', bytes: 12 * 1024 ** 2, rows_est: 41000 }],
   };
   return { server_time: new Date().toISOString(), m, lists };
+}
+
+// ───────── 진행(스테이지) 표기 ─────────
+// 진행 번호 = loop×200 + (구역−1)×20 + 스테이지. 일반 1-1 = 1, 일반 10-20 = 200, 201부터 하드.
+function progText(p) {
+  if (p == null || !(p >= 1)) return '–';
+  const loop = Math.floor((p - 1) / 200);
+  const r = (p - 1) % 200;
+  return `${Math.floor(r / 20) + 1}-${(r % 20) + 1}` + (loop ? ` <span class="tag warn">하드${loop > 1 ? ' ' + loop : ''}</span>` : '');
+}
+function stageText(district, stage, loop) {
+  if (district == null || stage == null) return '–';
+  return `${district}-${stage}` + (loop ? ` <span class="tag warn">하드${loop > 1 ? ' ' + loop : ''}</span>` : '');
+}
+const bandName = (b) => (b === 11 ? '하드' : b + '구역');
+const nickCell = (x) => (x.nickname ? esc(x.nickname) : '<span style="color:var(--text-3)">(미설정)</span>') + ` <span class="uid">${esc(String(x.user_id).slice(0, 8))}</span>`;
+const TIER_NAME = { street: '스트리트', runner: '러너', fixer: '픽서', apex: '에이펙스', overlord: '오버로드', architect: '아키텍트', '없음': '없음' };
+
+// ───────── 유저 통계 ─────────
+let ustats = null;
+let ustatsBusy = false;
+function ustatsVisible() { return !$('tab-ustats').hidden; }
+async function loadUserStats(force = false) {
+  if (ustatsBusy) return;
+  const days = Number($('days').value);
+  if (!force && ustats && ustats.days === days && Date.now() - ustats._loadedAt < OVERVIEW_EVERY_MS) return;
+  ustatsBusy = true;
+  try {
+    ustats = isDemo ? demoUserStats(days) : await rpc('ops_user_stats', { p_days: days });
+    ustats._loadedAt = Date.now();
+    $('usErr').hidden = true;
+    renderUserStats();
+  } catch (e) {
+    $('usErr').hidden = false;
+    $('usErr').textContent = /ops_user_stats|schema cache|function/i.test(e.message || '')
+      ? 'games/neon-station/sql/20261214090000_ops_players.sql 을 SQL Editor에서 먼저 실행하세요.\n(' + e.message + ')'
+      : '유저 통계를 불러오지 못했습니다: ' + (e.message || e);
+  } finally {
+    ustatsBusy = false;
+  }
+}
+
+function renderUserStats() {
+  const s = ustats.segments, p = ustats.progress, days = ustats.days;
+  const base = s.with_wallet || 0;
+  $('usTiles').innerHTML =
+    tile('전체 계정', n(s.accounts), `게임 접속 ${n(s.with_wallet)} · 스테이지 기록 ${n(s.with_stage)}`) +
+    tile('활성 (7일)', n(s.active_7d), `${pct(s.active_7d, base)} · 오늘 ${n(s.active_1d)} · 30일 ${n(s.active_30d)}`) +
+    tile('휴면 (7~30일)', n(s.dormant), pct(s.dormant, base) + ' · 마지막 접속이 7~30일 전') +
+    tile('이탈 (30일+)', n(s.churned), pct(s.churned, base) + ` · 접속 기록 없음 ${n(s.never)}`) +
+    tile('신규 가입', n(s.new_period), '', `${days}일`) +
+    tile('결제 유저', n(s.payers), `게임 접속 계정의 ${pct(s.payers, base)}`) +
+    tile('레벨', s.level_avg == null ? '–' : Number(s.level_avg).toFixed(1) + '<small>평균</small>', `중앙값 ${n(s.level_p50)}`) +
+    tile('최고 스테이지 (중앙값)', progText(s.best_p50 == null ? null : Math.round(s.best_p50)), `상위 10% ${progText(s.best_p90 == null ? null : Math.round(s.best_p90))} · 최고 ${progText(s.best_max)}`);
+
+  const bands = p.bands || [];
+  draw('cUsBands', 'bar', bands.map((x) => bandName(x.band)), [
+    bar('최근 7일 접속', bands.map((x) => x.active7), SERIES[0], { borderColor: '#17171b', borderWidth: { top: 2 }, borderRadius: 0 }),
+    bar('7일+ 미접속', bands.map((x) => x.left7), SERIES[7], { borderColor: '#17171b', borderWidth: { bottom: 2 } }),
+  ], opts({ legend: true, stacked: true, fmt: n }));
+  const st = p.stages || [];
+  draw('cUsStages', 'bar', st.map((x) => (x.from > 200 ? '하드' : progText(x.from).replace(/ <.*/, '') + '~')), [bar('유저', st.map((x) => x.users), SERIES[2])], opts({ fmt: n }));
+
+  const AGE = ['가입 당일', '1~2일', '3~6일', '7~13일', '14~29일', '30일+'];
+  table('tUsAge', [
+    { h: '가입 후', f: (x) => AGE[x.bucket] || x.bucket },
+    { h: '유저', r: true, f: (x) => n(x.users) },
+    { h: '평균 Lv', r: true, f: (x) => (x.level_avg == null ? '–' : Number(x.level_avg).toFixed(1)) },
+    { h: '평균 최고 스테이지', r: true, f: (x) => progText(x.best_avg == null ? null : Math.round(x.best_avg)) },
+    { h: '중앙값', r: true, f: (x) => progText(x.best_p50 == null ? null : Math.round(x.best_p50)) },
+    { h: '7일 내 접속', r: true, f: (x) => pct(x.active7, x.users, 0) },
+  ], ustats.progress.by_age, '데이터 없음');
+
+  table('tUsPayers', [
+    { h: '구분', f: (x) => (x.paid ? '<b>결제자</b>' : '비결제자') },
+    { h: '유저', r: true, f: (x) => n(x.users) },
+    { h: '평균 Lv', r: true, f: (x) => (x.level_avg == null ? '–' : Number(x.level_avg).toFixed(1)) },
+    { h: '최고 스테이지 (평균 / 중앙)', r: true, f: (x) => `${progText(x.best_avg == null ? null : Math.round(x.best_avg))} / ${progText(x.best_p50 == null ? null : Math.round(x.best_p50))}` },
+    { h: '평균 전투력', r: true, f: (x) => nc(x.cp_avg) },
+    { h: '7일 내 접속', r: true, f: (x) => pct(x.active7, x.users, 0) },
+    { h: '평균 가입 경과', r: true, f: (x) => (x.age_avg == null ? '–' : Math.round(x.age_avg) + '일') },
+    { h: '결제액', r: true, f: (x) => (x.paid ? wonc(x.krw) : '–') },
+  ], ustats.payers, '데이터 없음');
+
+  const DAYB = ['', '1일', '2~3일', '4~7일', '8~14일', '15일+'];
+  $('usDaysHint').textContent = `최근 ${days}일 안에 재화 기록이 있는 날 수별 유저`;
+  draw('cUsDays', 'bar', s.active_days.map((x) => DAYB[x.bucket]), [bar('유저', s.active_days.map((x) => x.users), SERIES[0])], opts({ fmt: n }));
+  draw('cUsMerchant', 'bar', p.merchant.map((x) => `${x.from}~${x.to}`), [bar('유저', p.merchant.map((x) => x.users), SERIES[3])], opts({ fmt: n }));
+  draw('cUsTiers', 'bar', p.tiers.map((x) => TIER_NAME[x.tier] || x.tier), [bar('유저', p.tiers.map((x) => x.users), SERIES[6])], opts({ horizontal: true, fmt: n }));
+
+  $('usEarnHint').textContent = `최근 ${days}일 · 그 재화를 얻은 날 하루 평균 · 유저 사이 분포`;
+  const earn = CURRENCIES.map((c) => ({ c, e: ustats.earn.find((x) => x.currency === c.id) })).filter((x) => x.e);
+  table('tUsEarn', [
+    { h: '재화', f: (x) => `<b>${esc(x.c.name)}</b>` },
+    { h: '유저', r: true, f: (x) => n(x.e.users) },
+    { h: '평균', r: true, f: (x) => nc(x.e.avg) },
+    { h: '중앙값', r: true, f: (x) => nc(x.e.p50) },
+    { h: '상위 10%', r: true, f: (x) => nc(x.e.p90) },
+    { h: '최대', r: true, f: (x) => nc(x.e.max) },
+    { h: `기간 합계 평균`, r: true, f: (x) => nc(x.e.total_avg) },
+  ], earn, '기간 내 기록 없음');
+
+  table('tUsTop', [
+    { h: '#', f: () => '', muted: true },
+    { h: '닉네임', f: nickCell },
+    { h: '최고 스테이지', r: true, f: (x) => progText(x.best) },
+    { h: 'Lv', r: true, f: (x) => n(x.level) },
+    { h: '전투력', r: true, f: (x) => (x.cp == null ? '–' : nc(x.cp)) },
+    { h: '결제액', r: true, f: (x) => (x.paid_krw ? won(x.paid_krw) : '–') },
+    { h: '최근 접속', f: (x) => ago(x.last_seen), muted: true },
+  ], ustats.top, '스테이지 기록 없음');
+  numberRows('tUsTop');
+}
+
+// ───────── 유저 조회 ─────────
+const PL_PAGE = 50;
+let plOffset = 0;
+let plLoaded = false;
+let plBusy = false;
+let plData = null;
+async function loadPlayers() {
+  if (plBusy) return;
+  plBusy = true;
+  const args = {
+    p_q: $('plQ').value.trim() || null,
+    p_sort: $('plSort').value,
+    p_active_days: $('plActive').value ? Number($('plActive').value) : null,
+    p_payer: $('plPayer').value === '' ? null : $('plPayer').value === '1',
+    p_limit: PL_PAGE,
+    p_offset: plOffset,
+  };
+  try {
+    plData = isDemo ? demoPlayers(args) : await rpc('ops_players', args);
+    plLoaded = true;
+    $('plErr').hidden = true;
+    renderPlayers();
+  } catch (e) {
+    $('plErr').hidden = false;
+    $('plErr').textContent = /ops_players|schema cache|function/i.test(e.message || '')
+      ? 'games/neon-station/sql/20261214090000_ops_players.sql 을 SQL Editor에서 먼저 실행하세요.\n(' + e.message + ')'
+      : '유저 목록을 불러오지 못했습니다: ' + (e.message || e);
+  } finally {
+    plBusy = false;
+  }
+}
+function renderPlayers() {
+  const d = plData;
+  $('plCount').textContent = `${n(d.total)}명`;
+  const page = Math.floor(d.offset / PL_PAGE) + 1;
+  const pages = Math.max(1, Math.ceil(d.total / PL_PAGE));
+  $('plPage').textContent = `${n(page)} / ${n(pages)}`;
+  $('plPrev').disabled = d.offset <= 0;
+  $('plNext').disabled = d.offset + PL_PAGE >= d.total;
+  table('tPlayers', [
+    { h: '닉네임', f: nickCell },
+    { h: '최근 접속', f: (x) => (x.synced_at ? ago(x.synced_at) : '<span style="color:var(--text-3)">없음</span>'), muted: true },
+    { h: 'Lv', r: true, f: (x) => n(x.level) },
+    { h: '현재 스테이지', r: true, f: (x) => stageText(x.st_district, x.st_stage, x.st_loop) },
+    { h: '최고', r: true, f: (x) => progText(x.st_best) },
+    { h: '전투력', r: true, f: (x) => (x.combat_power == null ? '–' : nc(x.combat_power)) },
+    { h: '무기상', r: true, f: (x) => (x.merchant_level ? 'Lv' + n(x.merchant_level) : '–') },
+    { h: CUR_NAME.coins || '코인', r: true, f: (x) => (x.coins == null ? '–' : nc(x.coins)) },
+    { h: CUR_NAME.credits || '크레딧', r: true, f: (x) => (x.credits == null ? '–' : nc(x.credits)) },
+    { h: '결제액', r: true, f: (x) => (x.paid_krw ? won(x.paid_krw) + ` <span class="uid">${n(x.pay_count)}건</span>` : '–') },
+    { h: '버전', f: (x) => esc(x.app_version || '–'), muted: true },
+    { h: '가입', f: (x) => fmtDateTime(x.created_at), muted: true },
+  ], d.rows, '조건에 맞는 유저가 없습니다');
+}
+function bindPlayersUi() {
+  $('plForm').addEventListener('submit', (e) => { e.preventDefault(); plOffset = 0; loadPlayers(); });
+  ['plSort', 'plActive', 'plPayer'].forEach((id) => $(id).addEventListener('change', () => { plOffset = 0; loadPlayers(); }));
+  $('plPrev').addEventListener('click', () => { plOffset = Math.max(0, plOffset - PL_PAGE); loadPlayers(); });
+  $('plNext').addEventListener('click', () => { plOffset += PL_PAGE; loadPlayers(); });
+  // 어느 표든 user_id 가 있는 행을 누르면 상세
+  document.addEventListener('click', (e) => {
+    if (e.target.closest('a, button, summary, input, select')) return;
+    const tr = e.target.closest('tr[data-uid]');
+    if (tr) openPlayer(tr.dataset.uid);
+  });
+  $('pmClose').addEventListener('click', closePlayer);
+  $('pModal').addEventListener('click', (e) => { if (e.target === $('pModal')) closePlayer(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('pModal').hidden) closePlayer(); });
+  $('pmCopy').addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(pmUid || ''); $('pmCopy').textContent = '복사됨'; } catch { $('pmCopy').textContent = '복사 실패'; }
+    setTimeout(() => { $('pmCopy').textContent = 'ID 복사'; }, 1500);
+  });
+}
+
+// ───────── 유저 상세 ─────────
+let pmUid = null;
+let pmData = null;
+let pmCur = null;
+async function openPlayer(uid) {
+  if (!uid) return;
+  pmUid = uid;
+  pmData = null;
+  $('pModal').hidden = false;
+  document.body.style.overflow = 'hidden';
+  $('pmTitle').textContent = '불러오는 중…';
+  $('pmSub').textContent = uid;
+  $('pmBody').innerHTML = '';
+  try {
+    const d = isDemo ? demoPlayer(uid) : await rpc('ops_player', { p_uid: uid, p_days: Number($('days').value) });
+    if (pmUid !== uid) return;
+    pmData = d;
+    renderPlayer();
+  } catch (e) {
+    $('pmTitle').textContent = '불러오지 못했습니다';
+    $('pmBody').innerHTML = `<div class="err-box">${esc(/ops_player|schema cache|function/i.test(e.message || '')
+      ? 'games/neon-station/sql/20261214090000_ops_players.sql 을 SQL Editor에서 먼저 실행하세요.\n(' + e.message + ')'
+      : e.message || String(e))}</div>`;
+  }
+}
+function closePlayer() {
+  $('pModal').hidden = true;
+  document.body.style.overflow = '';
+  pmUid = null;
+  ['cPmDaily'].forEach((id) => { if (charts[id]) { charts[id].destroy(); delete charts[id]; } });
+}
+
+function renderPlayer() {
+  const d = pmData;
+  const w = d.wallet || {}, s = d.save || {}, st = d.state || {}, a = d.account || {}, act = d.activity || {};
+  const paid = d.purchases.filter((x) => !x.refunded_at && !/^(Sandbox|Xcode|Test|LocalTesting)$/.test(x.environment || '')).reduce((t, x) => t + (x.krw || 0), 0);
+  $('pmTitle').textContent = d.nickname || '(닉네임 미설정)';
+  const prov = (a.providers || []).filter((x) => x !== 'anonymous');
+  $('pmSub').innerHTML = `<code>${esc(d.user_id)}</code> · 가입 ${fmtDateTime(a.created_at)} · ${a.anonymous ? '게스트' : '연동 ' + esc(prov.join(', ') || '–')}`;
+
+  const totals = new Map(d.totals.map((x) => [x.currency, x]));
+  const tiles =
+    tile('레벨', n(s.level), s.xp != null ? `경험치 ${nc(s.xp)}` : '') +
+    tile('현재 전투 스테이지', stageText(s.district, s.stage, s.loop), s.kills != null ? `누적 처치 ${nc(s.kills)}` : '') +
+    tile('최고 스테이지', progText(s.best), s.best ? `진행 번호 ${n(s.best)}` : '서버 백업 없음') +
+    tile('전투력', d.pvp ? nc(d.pvp.combat_power) : '–', d.pvp ? `PVP ${esc(TIER_NAME[d.pvp.tier] || d.pvp.tier || '–')} · ${n(d.pvp.wins)}승 ${n(d.pvp.losses)}패` : 'PVP 미등록') +
+    tile('무기상', w.merchant_level ? 'Lv' + n(w.merchant_level) : '–', d.matrix ? `메트릭스 최고 ${n(d.matrix.best_stage)}단계` : '') +
+    tile('결제 누적', won(paid), `${n(d.purchases.length)}건`) +
+    tile('최근 접속', w.synced_at ? ago(w.synced_at) : '–', `접속일 7일 ${n(act.days_7)} · 30일 ${n(act.days_30)}`) +
+    tile('지갑 경고', n(d.flags.length), `누적 위반 ${n(w.violations)}`);
+
+  const curRows = CURRENCIES.map((c) => {
+    const key = c.id.replace(/[A-Z]/g, (m) => '_' + m.toLowerCase());
+    return { c, bal: w[key], t: totals.get(c.id) || {} };
+  });
+  if (!pmCur || !CURRENCIES.some((c) => c.id === pmCur)) pmCur = CURRENCIES[0].id;
+
+  const info = [
+    ['플랫폼 · 버전', `${esc(PLATFORM_NAME[s.platform] || s.platform || '–')} · 앱 ${esc(w.app_version || s.app_version || '–')}`],
+    ['서버 백업', s.updated_at ? `${fmtDateTime(s.updated_at)} (${ago(s.updated_at)}) · ${s.size ? (s.size / 1024).toFixed(0) + ' KB' : ''}` : '없음'],
+    ['진영', esc(RACE_NAME[st.race] || st.race || '–')],
+    ['초월', st.transcendStars != null ? n(st.transcendStars) + '성' : '–'],
+    ['펫 · 임플란트', `펫 ${n(st.pets)} (${n(st.petStar)}성) · 임플란트 ${n(st.implants)} (${n(st.implantStar)}성)`],
+    ['인벤토리', n(st.inventory) + '개'],
+    ['광고 제거', st.adFree ? '구매' : '–'],
+    ['노선', d.line ? `${esc(d.line.name)} (${n(d.line.number)}호선) · 이번 주 피해 ${nc(d.line.week_damage)}` : '없음'],
+    ['메트릭스', d.matrix ? `최고 ${n(d.matrix.best_stage)}단계 · 이번 주 피해 ${nc(d.matrix.week_damage)}` : '없음'],
+    ['PVP', d.pvp ? `포인트 ${n(d.pvp.points)} · 이번 주 ${n(d.pvp.week_points)}` : '없음'],
+    ['마지막 로그인', fmtDateTime(a.last_sign_in_at)],
+  ];
+
+  $('pmBody').innerHTML = `
+    <div class="tiles">${tiles}</div>
+    <div class="panel">
+      <h3>재화 — 보유 · 획득 · 소모</h3>
+      <p class="hint">보유는 마지막 지갑 동기화 · 획득/소모는 재화 기록(90일 보관)</p>
+      <div class="tbl-wrap"><table id="tPmCur"></table></div>
+    </div>
+    <div class="chips" id="pmCurChips"></div>
+    <div class="grid2">
+      <div class="panel">
+        <h3 id="pmDailyTitle">일별 획득 · 소모</h3>
+        <p class="hint">최근 ${n(d.days)}일 (KST)</p>
+        <div class="chart"><canvas id="cPmDaily"></canvas></div>
+      </div>
+      <div class="panel">
+        <h3 id="pmSrcTitle">출처별</h3>
+        <p class="hint">최근 ${n(d.days)}일</p>
+        <div class="tbl-wrap"><table id="tPmSrc"></table></div>
+      </div>
+    </div>
+    <div class="grid2">
+      <div class="panel">
+        <h3>정보</h3>
+        <dl class="kv">${info.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
+      </div>
+      <div class="panel">
+        <h3>결제</h3>
+        <div class="tbl-wrap"><table id="tPmPay"></table></div>
+        <h3 style="margin-top:16px">지갑 경고 (최근 50건)</h3>
+        <div class="tbl-wrap"><table id="tPmFlags"></table></div>
+      </div>
+    </div>`;
+
+  table('tPmCur', [
+    { h: '재화', f: (x) => `<b>${esc(x.c.name)}</b>` },
+    { h: '보유', r: true, f: (x) => (x.bal == null ? '–' : nc(x.bal)) },
+    { h: '획득 1일', r: true, f: (x) => nc(x.t.earned_1d) },
+    { h: '7일', r: true, f: (x) => nc(x.t.earned_7d) },
+    { h: '30일', r: true, f: (x) => nc(x.t.earned_30d) },
+    { h: '90일', r: true, f: (x) => nc(x.t.earned_90d) },
+    { h: '소모 7일', r: true, f: (x) => nc(x.t.spent_7d) },
+    { h: '30일', r: true, f: (x) => nc(x.t.spent_30d) },
+    { h: '90일', r: true, f: (x) => nc(x.t.spent_90d) },
+  ], curRows);
+  table('tPmPay', [
+    { h: '시각', f: (x) => fmtDateTime(x.created_at), muted: true },
+    { h: '상품', f: (x) => esc(x.product_name) },
+    { h: '플랫폼', f: (x) => esc(PLATFORM_NAME[x.platform] || x.platform) + (x.environment && !/^Production$/i.test(x.environment) ? ` <span class="tag warn">${esc(x.environment)}</span>` : '') },
+    { h: '금액', r: true, f: (x) => (x.refunded_at ? `<span class="tag bad">환불</span> <s>${won(x.krw)}</s>` : won(x.krw)) },
+  ], d.purchases, '결제 없음');
+  table('tPmFlags', [
+    { h: '시각', f: (x) => fmtDateTime(x.at), muted: true },
+    { h: '재화', f: (x) => esc(CUR_NAME[x.currency] || x.currency) },
+    { h: '사유', f: (x) => esc(FLAG_NAME[x.reason] || x.reason) },
+    { h: '주장 / 허용', r: true, f: (x) => `${nc(x.claimed)} / ${nc(x.allowed)}` },
+    { h: '조치', f: (x) => (x.enforced ? '<span class="tag bad">보정</span>' : '<span class="tag">기록</span>') },
+  ], d.flags, '경고 없음');
+  renderPlayerCur();
+}
+function renderPlayerCur() {
+  const d = pmData, cur = pmCur;
+  $('pmCurChips').innerHTML = CURRENCIES.map((c) => `<button data-cur="${c.id}" class="${c.id === cur ? 'on' : ''}">${c.name}</button>`).join('');
+  $('pmCurChips').onclick = (ev) => {
+    const b = ev.target.closest('button[data-cur]');
+    if (!b) return;
+    pmCur = b.dataset.cur;
+    renderPlayerCur();
+  };
+  $('pmDailyTitle').textContent = `일별 획득 · 소모 — ${CUR_NAME[cur]}`;
+  $('pmSrcTitle').textContent = `출처별 — ${CUR_NAME[cur]}`;
+  const dayList = demoDays(d.days);
+  const byDay = new Map(d.daily.filter((x) => x.currency === cur).map((x) => [x.day, x]));
+  if (charts.cPmDaily) { charts.cPmDaily.destroy(); delete charts.cPmDaily; }
+  draw('cPmDaily', 'bar', dayList.map(dayLbl), [
+    bar('획득', dayList.map((x) => byDay.get(x)?.earned || 0), SERIES[0]),
+    bar('소모', dayList.map((x) => byDay.get(x)?.spent || 0), SERIES[1]),
+  ], opts({ legend: true }));
+  const src = d.sources.filter((x) => x.currency === cur).sort((a, b) => Math.max(b.earned, b.spent) - Math.max(a.earned, a.spent));
+  const maxE = Math.max(0, ...src.map((x) => x.earned));
+  const maxS = Math.max(0, ...src.map((x) => x.spent));
+  table('tPmSrc', [
+    { h: '출처', f: (x) => esc(SOURCE_NAME[x.source] || x.source) + (SOURCE_NAME[x.source] ? ` <span class="uid">${esc(x.source)}</span>` : '') },
+    { h: '획득', r: true, f: (x) => (x.earned ? shareCell(x.earned, maxE, nc(x.earned), SERIES[0]) : '–') },
+    { h: '소모', r: true, f: (x) => (x.spent ? shareCell(x.spent, maxS, nc(x.spent), SERIES[1]) : '–') },
+    { h: '기록', r: true, f: (x) => n(x.n), muted: true },
+  ], src, '기간 내 기록 없음');
+}
+
+// ───────── 데모: 유저 조회 · 통계 ─────────
+function demoUid(i) { return `d${String(i).padStart(7, '0')}-0000-4000-8000-${String(i).padStart(12, '0')}`; }
+const DEMO_NICKS = ['네온캣', 'ByteRunner', '크롬하트', '야간열차', '슬럼킹', 'Glitch', '레드라인', '오리진헌터', '사이버펑크', 'NightOwl', '메카닉', '데이터상어'];
+function demoPlayerRow(i) {
+  const best = Math.max(1, Math.round(240 - i * 1.7 + (i % 7) * 5));
+  const loop = Math.floor((best - 1) / 200), r = (best - 1) % 200;
+  return {
+    user_id: demoUid(i), nickname: i % 9 === 4 ? null : DEMO_NICKS[i % DEMO_NICKS.length] + (i >= DEMO_NICKS.length ? i : ''),
+    created_at: new Date(Date.now() - (i * 1.3 + 1) * 86400000).toISOString(), anonymous: i % 3 !== 0,
+    synced_at: new Date(Date.now() - i * i * 90000).toISOString(), app_version: i % 5 ? '1.2.2' : '1.2.1',
+    merchant_level: Math.max(1, 40 - Math.floor(i / 4)), violations: i % 11 === 0 ? 3 : 0,
+    coins: 4e8 / (i + 1), credits: Math.round(3000 / (i + 1) + 40), level: Math.max(1, 72 - i), platform: i % 3 ? 'android' : 'ios',
+    st_district: Math.floor(r / 20) + 1, st_stage: (r % 20) + 1, st_loop: loop, st_best: best,
+    combat_power: i % 6 === 5 ? null : Math.round(1.9e6 / (1 + i * 0.08)), tier: 'runner', matrix_best: 40 - (i % 30),
+    paid_krw: i % 4 === 0 ? Math.round(90000 / (i + 1)) * 100 : 0, pay_count: i % 4 === 0 ? Math.max(1, 12 - i) : 0,
+  };
+}
+function demoPlayers(args) {
+  let rows = Array.from({ length: 137 }, (_, i) => demoPlayerRow(i));
+  const q = (args.p_q || '').toLowerCase();
+  if (q) rows = rows.filter((x) => (x.nickname || '').toLowerCase().includes(q) || x.user_id.startsWith(q));
+  if (args.p_active_days) rows = rows.filter((x) => Date.now() - Date.parse(x.synced_at) < args.p_active_days * 86400000);
+  if (args.p_payer != null) rows = rows.filter((x) => (x.paid_krw > 0) === args.p_payer);
+  const key = { seen: (x) => Date.parse(x.synced_at), new: (x) => Date.parse(x.created_at), level: (x) => x.level, stage: (x) => x.st_best, cp: (x) => x.combat_power ?? -1, paid: (x) => x.paid_krw, coins: (x) => x.coins, credits: (x) => x.credits }[args.p_sort] || ((x) => 0);
+  rows.sort((a, b) => key(b) - key(a));
+  return { total: rows.length, limit: args.p_limit, offset: args.p_offset, rows: rows.slice(args.p_offset, args.p_offset + args.p_limit) };
+}
+function demoPlayer(uid) {
+  const i = Math.max(0, Number(String(uid).slice(1, 8)) || 0);
+  const r = demoPlayerRow(i);
+  const days = Number($('days').value);
+  const dl = demoDays(days);
+  const scale = { coins: 4e7, credits: 120, fame: 2e5, chrome: 6e4, food: 5e4, chips: 300, blueprintShards: 40, transcendCores: 8 };
+  const srcOf = { coins: [['hunt', 1, 0], ['offline', 0.4, 0], ['trade', 0, 1.1], ['sellItems', 0.2, 0]], credits: [['playtime', 1, 0], ['iap', 2, 0], ['buyProduct', 0, 2.2]], fame: [['trade', 1, 0]], chrome: [['hunt', 1, 0], ['upgradeImplant', 0, 0.8]], food: [['hunt', 1, 0], ['upgradePet', 0, 0.9]], chips: [['hunt', 1, 0], ['pullImplants', 0, 0.7]], blueprintShards: [['sellItems', 1, 0]], transcendCores: [['startTranscend', 0, 1], ['sellItems', 1, 0]] };
+  const cur = CURRENCIES.map((c) => c.id);
+  const daily = cur.flatMap((c) => dl.filter((_, k) => k % 4 !== 1).map((day) => ({ day, currency: c, earned: (scale[c] || 1e3) * rnd(0.6, 1.4), spent: (scale[c] || 1e3) * rnd(0.3, 1.1) })));
+  return {
+    user_id: r.user_id, days, server_time: new Date().toISOString(), nickname: r.nickname,
+    account: { created_at: r.created_at, last_sign_in_at: r.synced_at, anonymous: r.anonymous, providers: r.anonymous ? ['anonymous'] : ['google'] },
+    wallet: { coins: r.coins, credits: r.credits, fame: 3.1e6, chrome: 8.2e5, food: 4.4e5, chips: 1200, blueprint_shards: 310, transcend_cores: 22, synced_at: r.synced_at, violations: r.violations, app_version: r.app_version, merchant_level: r.merchant_level },
+    save: { updated_at: new Date(Date.now() - 6 * 60000).toISOString(), app_version: r.app_version, platform: r.platform, save_version: 11, level: r.level, district: r.st_district, stage: r.st_stage, loop: r.st_loop, best: r.st_best, xp: 1.2e6, kills: 3.4e5, size: 412000 },
+    state: { race: 'drifter', merchantLevel: r.merchant_level, transcendStars: 3, petStar: 4, implantStar: 5, adFree: i % 4 === 0, pets: 18, implants: 27, inventory: 142 },
+    pvp: r.combat_power == null ? null : { nickname: r.nickname, level: r.level, combat_power: r.combat_power, points: 2140, wins: 310, losses: 88, tier: 'fixer', week_points: 220 },
+    matrix: { best_stage: r.matrix_best, week_damage: 4.1e8, total_damage: 2.2e10 },
+    line: { name: '심야특급', number: 2, week_damage: 3.1e7 },
+    totals: cur.map((c) => { const k = scale[c] || 1e3; return { currency: c, earned_1d: k * 1.1, earned_7d: k * 6.4, earned_30d: k * 24, earned_90d: k * 61, spent_7d: k * 5.2, spent_30d: k * 19, spent_90d: k * 50 }; }),
+    sources: cur.flatMap((c) => (srcOf[c] || [['other', 1, 0]]).map(([s, e, sp]) => ({ currency: c, source: s, earned: (scale[c] || 1e3) * e * days * 0.7, spent: (scale[c] || 1e3) * sp * days * 0.6, n: Math.round(rnd(40, 900)) }))),
+    daily,
+    activity: { days_7: 6, days_30: 24, first_at: new Date(Date.now() - 80 * 86400000).toISOString(), last_at: r.synced_at },
+    purchases: r.paid_krw ? [{ created_at: new Date(Date.now() - 3600000).toISOString(), product_id: 'credits_330', product_name: '크레딧 330', platform: r.platform, environment: 'Production', krw: 5900, refunded_at: null }, { created_at: new Date(Date.now() - 5 * 86400000).toISOString(), product_id: 'ad_free', product_name: '광고 영구 제거', platform: r.platform, environment: 'Production', krw: 9000, refunded_at: null }] : [],
+    flags: r.violations ? [{ at: new Date(Date.now() - 7200000).toISOString(), currency: 'coins', reason: 'rate', claimed: 5.2e6, allowed: 3e6, enforced: false }] : [],
+  };
+}
+function demoUserStats(d) {
+  const bands = Array.from({ length: 11 }, (_, k) => ({ band: k + 1, users: 0, active7: Math.round(2200 / (k + 1.4)), left7: Math.round(3400 / (k + 1) ** 1.3) }));
+  bands.forEach((b) => { b.users = b.active7 + b.left7; });
+  return {
+    days: d, from: demoDays(d)[0], server_time: new Date().toISOString(),
+    segments: {
+      accounts: 16890, with_wallet: 15420, with_save: 15010, with_stage: 14200, active_1d: 1840, active_7d: 5120, active_30d: 9800,
+      dormant: 4680, churned: 5620, never: 1470, new_period: 6120, payers: 1320, level_avg: 21.4, level_p50: 14, best_avg: 48.2, best_p50: 31, best_p90: 142, best_max: 268,
+      active_days: [{ bucket: 1, users: 3100 }, { bucket: 2, users: 2400 }, { bucket: 3, users: 1900 }, { bucket: 4, users: 1300 }, { bucket: 5, users: 1100 }],
+    },
+    progress: {
+      bands,
+      stages: Array.from({ length: 41 }, (_, b) => ({ from: b * 5 + 1, to: b * 5 + 5, users: Math.round(600 / (1 + b * 0.25) + rnd(0, 40)) })),
+      by_age: [[0, 212, 3.1, 6, 4, 140], [1, 540, 6.2, 14, 11, 330], [2, 1210, 9.8, 24, 19, 620], [3, 2080, 14.6, 38, 30, 900], [4, 3900, 19.4, 51, 41, 1300], [5, 7068, 28.1, 66, 52, 1830]].map(([bucket, users, level_avg, best_avg, best_p50, active7]) => ({ bucket, users, level_avg, best_avg, best_p50, active7 })),
+      merchant: Array.from({ length: 10 }, (_, b) => ({ from: b * 5 + 1, to: b * 5 + 5, users: Math.round(1600 / (b + 1)) })),
+      tiers: [{ tier: 'street', users: 3100 }, { tier: 'runner', users: 2100 }, { tier: 'fixer', users: 1200 }, { tier: 'apex', users: 610 }, { tier: 'overlord', users: 220 }, { tier: 'architect', users: 70 }],
+      cp: { users: 7300, avg: 310000, p50: 120000, p90: 840000, max: 1.9e6 },
+    },
+    payers: [
+      { paid: true, users: 1320, level_avg: 41.2, best_avg: 121, best_p50: 109, cp_avg: 720000, active7: 960, age_avg: 34, krw: 21400000 },
+      { paid: false, users: 14100, level_avg: 18.9, best_avg: 41, best_p50: 27, cp_avg: 210000, active7: 4160, age_avg: 22, krw: 0 },
+    ],
+    earn: CURRENCIES.map((c, k) => ({ currency: c.id, users: 4800 - k * 300, avg: 10 ** (7 - k * 0.7), p50: 10 ** (6.6 - k * 0.7), p90: 10 ** (7.4 - k * 0.7), max: 10 ** (8.6 - k * 0.7), total_avg: 10 ** (8 - k * 0.7) })),
+    top: Array.from({ length: 20 }, (_, i) => { const r = demoPlayerRow(i); return { user_id: r.user_id, nickname: r.nickname, level: r.level, best: r.st_best, cp: r.combat_power, last_seen: r.synced_at, paid_krw: r.paid_krw }; }),
+  };
 }
 
 // 데모는 실시간 접속 추이를 미리 채워 둔다

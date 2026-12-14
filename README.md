@@ -28,7 +28,7 @@ C:\Dev_App_Dashbord
 
 ## 게임 추가하기
 
-1. 그 게임 Supabase에 집계 함수를 만든다. `games/neon-station/sql/` 을 본떠 `ops_admins`, `ops_is_admin()`, `ops_live()`, `ops_overview()`, `ops_risk()` 를 같은 이름 · 같은 반환 형태로 만든다. 테이블 이름 · 재화 · 출처는 게임에 맞게 바꾼다.
+1. 그 게임 Supabase에 집계 함수를 만든다. `games/neon-station/sql/` 을 본떠 `ops_admins`, `ops_is_admin()`, `ops_live()`, `ops_overview()`, `ops_risk()` (유저 조회 · 통계 탭을 쓰려면 `ops_players()`, `ops_player()`, `ops_user_stats()` 도) 를 같은 이름 · 같은 반환 형태로 만든다. 테이블 이름 · 재화 · 출처는 게임에 맞게 바꾼다.
 2. `index.html` 맨 위 `GAMES` 에 항목 추가:
    ```js
    {
@@ -69,6 +69,7 @@ C:\Dev_App_Dashbord
 ## NEON STATION 메모
 
 - 집계 함수 원본은 게임 저장소 `C:\Dev\supabase\migrations\` 의 `20261208130000_ops_dashboard.sql`, `20261208130100_ops_dashboard_indexes.sql`(선택), `20261208135000_wallet_merchant_level.sql`, `20261208140000_ops_risk.sql`, `20261209110000_wallet_flags_app_version.sql`(경고에 앱 버전 저장 · ops_risk 다시 만듦, `wallet-sync` 함수 배포보다 먼저). 이 폴더의 `games/neon-station/sql/` 은 사본이다.
+- 유저 조회 · 유저 통계 탭은 `20261214090000_ops_players.sql` (`ops_players` · `ops_player` · `ops_user_stats`). 전투 스테이지는 세이브 JSON(`player_saves.data` 의 `state.district/stage/loop/bestStage`)에만 있어서, 이 파일이 `player_saves` 에 진행 열(`st_*`)과 저장 때마다 채우는 트리거를 더한다. 세이브 구조(스테이지 키 · 진행 번호 공식 `loop×200 + (구역−1)×20 + 스테이지`)가 바뀌면 `ops_save_progress` 와 `index.html` 의 `progText` 를 맞춘다. 유저 상세가 느리면 `20261214090100_ops_players_index.sql` 을 따로 실행한다.
 - 상품 가격이 바뀌면 `ops_products` 가격표를 맞춘다 (`src/game/data/shop.ts` 의 `priceKrw`).
 - 무기상 거래 비용 공식이 바뀌면 `ops_trade_cost` 를 맞춘다 (`src/game/data/merchant.ts` 의 `tradeCost`).
 - 리스크 판정 기준은 `index.html` 의 `RISK_RULES` (`warn` · `crit`). SQL은 값만 계산한다.
